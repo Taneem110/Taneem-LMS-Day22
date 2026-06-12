@@ -1,0 +1,30 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Host/">
+    <Project Path="src/Host/LeaveManagement.Api/LeaveManagement.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Approval/">
+    <Project Path="src/Modules/Approval/LeaveManagement.Approval.Application/LeaveManagement.Approval.Application.csproj" />
+    <Project Path="src/Modules/Approval/LeaveManagement.Approval.Domain/LeaveManagement.Approval.Domain.csproj" />
+    <Project Path="src/Modules/Approval/LeaveManagement.Approval.Infrastructure/LeaveManagement.Approval.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Leave/">
+    <Project Path="src/Modules/Leave/LeaveManagement.Leave.Application/LeaveManagement.Leave.Application.csproj" />
+    <Project Path="src/Modules/Leave/LeaveManagement.Leave.Domain/LeaveManagement.Leave.Domain.csproj" />
+    <Project Path="src/Modules/Leave/LeaveManagement.Leave.Infrastructure/LeaveManagement.Leave.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Notifications/">
+    <Project Path="src/Modules/Notifications/LeaveManagement.Notifications.Application/LeaveManagement.Notifications.Application.csproj" />
+    <Project Path="src/Modules/Notifications/LeaveManagement.Notifications.Domain/LeaveManagement.Notifications.Domain.csproj" />
+    <Project Path="src/Modules/Notifications/LeaveManagement.Notifications.Infrastructure/LeaveManagement.Notifications.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/LeaveManagement.Shared.Domain/LeaveManagement.Shared.Domain.csproj" />
+    <Project Path="src/Shared/LeaveManagement.Shared.Infrastructure/LeaveManagement.Shared.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LeaveManagement.Tests.Integration/LeaveManagement.Tests.Integration.csproj" />
+    <Project Path="tests/LeaveManagement.Tests.Unit/LeaveManagement.Tests.Unit.csproj" />
+  </Folder>
+</Solution>

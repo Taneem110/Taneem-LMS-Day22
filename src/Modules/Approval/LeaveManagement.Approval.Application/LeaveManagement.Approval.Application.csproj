@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\LeaveManagement.Approval.Domain\LeaveManagement.Approval.Domain.csproj" />
+    <ProjectReference Include="..\..\..\Shared\LeaveManagement.Shared.Domain\LeaveManagement.Shared.Domain.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>
