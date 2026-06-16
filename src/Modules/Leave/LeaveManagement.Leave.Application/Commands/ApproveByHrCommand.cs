@@ -7,6 +7,21 @@ public record ApproveByHrCommand(Guid LeaveRequestId, Guid HrId, string Comment)
 
 public class ApproveByHrCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
-    public Task HandleAsync(ApproveByHrCommand command, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async Task HandleAsync(ApproveByHrCommand command, CancellationToken ct = default)
+    {
+        var leaveRequest = await repository.GetByIdAsync(command.LeaveRequestId, ct);
+
+        if (leaveRequest is null)
+            throw new InvalidOperationException("Leave request not found.");
+
+        var balance = await repository.GetBalanceAsync(leaveRequest.EmployeeId, leaveRequest.LeaveType, ct);
+
+        if (balance is null)
+            throw new InvalidOperationException("Leave balance not found for the specified employee.");
+
+        leaveRequest.ApproveByHr(command.HrId, command.Comment, balance);
+
+        await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
+        await repository.SaveChangesAsync(ct);
+    }
 }

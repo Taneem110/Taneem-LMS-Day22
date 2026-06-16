@@ -38,8 +38,10 @@ public record LeaveWithdrawn(Guid LeaveRequestId, Guid EmployeeId) : IDomainEven
     public DateTime OccurredAt { get; } = DateTime.UtcNow;
 }
 
-public record LeaveCancelled(Guid LeaveRequestId, Guid EmployeeId) : IDomainEvent
+public record LeaveCancelled(Guid LeaveRequestId, Guid EmployeeId, DateOnly CancelledOn) : IDomainEvent
 {
     public Guid EventId { get; } = Guid.NewGuid();
     public DateTime OccurredAt { get; } = DateTime.UtcNow;
+
+    
 }

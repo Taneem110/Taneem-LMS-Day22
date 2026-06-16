@@ -9,6 +9,17 @@ public record LeaveRequestSummary(Guid Id, LeaveType LeaveType, DateOnly FromDat
 
 public class GetLeaveRequestsQueryHandler(ILeaveRepository repository)
 {
-    public Task<List<LeaveRequestSummary>> HandleAsync(GetLeaveRequestsQuery query, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public  async Task<List<LeaveRequestSummary>> HandleAsync(GetLeaveRequestsQuery query, CancellationToken ct = default)
+    {
+        var requests = await repository.ListByEmployeeAsync(query.EmployeeId, query.StatusFilter, ct);
+
+        return requests.Select(r => new LeaveRequestSummary(
+            r.Id,
+            r.LeaveType,
+            r.FromDate,
+            r.ToDate,
+            r.TotalDays,
+            r.Status
+        )).ToList();
+    }
 }

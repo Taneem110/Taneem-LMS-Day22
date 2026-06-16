@@ -8,7 +8,7 @@ param resourcePrefix string
 @allowed(['Basic', 'Standard', 'Premium'])
 param sku string
 
-var namespaceName = '${resourcePrefix}-sb'
+var namespaceName = '${resourcePrefix}-bus'
 
 resource namespace 'Microsoft.ServiceBus/namespaces@2024-01-01' = {
   name: namespaceName

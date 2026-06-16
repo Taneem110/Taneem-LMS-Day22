@@ -7,6 +7,16 @@ public record WithdrawLeaveCommand(Guid LeaveRequestId);
 
 public class WithdrawLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
-    public Task HandleAsync(WithdrawLeaveCommand command, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async Task HandleAsync(WithdrawLeaveCommand command, CancellationToken ct = default)
+    {
+        var leaveRequest = await repository.GetByIdAsync(command.LeaveRequestId, ct);
+
+        if (leaveRequest is null)
+            throw new InvalidOperationException("Leave request not found.");
+
+        leaveRequest.Withdraw();
+
+        await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
+        await repository.SaveChangesAsync(ct);
+    }
 }

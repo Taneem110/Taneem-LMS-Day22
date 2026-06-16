@@ -18,7 +18,8 @@ param serviceBusConnectionString string
 @description('App Insights connection string to store as a secret')
 param appInsightsConnectionString string
 
-var keyVaultName = '${resourcePrefix}-kv'
+// Key Vault names are globally unique — append subscription-scoped hash to avoid collisions
+var keyVaultName = '${resourcePrefix}-kv${substring(uniqueString(subscription().subscriptionId), 0, 6)}'
 
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: keyVaultName

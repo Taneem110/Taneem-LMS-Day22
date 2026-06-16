@@ -17,43 +17,92 @@ public class LeaveRequest : AggregateRoot
 
     public static LeaveRequest Submit(Guid employeeId, LeaveType leaveType, DateOnly fromDate, DateOnly toDate, LeaveBalance balance)
     {
-        // TODO: validate dates and balance, set status = Submitted, raise LeaveSubmitted
-        throw new NotImplementedException();
+        
+        if (fromDate > toDate) 
+            throw new InvalidOperationException("FromDate must be on or before ToDate.");
+        
+        int days = toDate.DayNumber - fromDate.DayNumber + 1;
+
+        if (balance.AvailableDays < days)
+            throw new InvalidOperationException("Insufficient leave balance.");
+
+        var leaveRequest = new LeaveRequest
+        {
+            Id = Guid.NewGuid(),
+            EmployeeId = employeeId,
+            LeaveType = leaveType,
+            FromDate = fromDate,
+            ToDate = toDate,
+            Status = LeaveStatus.Submitted
+        };
+
+        leaveRequest.RaiseDomainEvent(new LeaveSubmitted(leaveRequest.Id, employeeId, fromDate, toDate));
+
+        return leaveRequest;
     }
 
     public void ApproveByManager(Guid managerId, string comment)
     {
-        // TODO: guard Status == Submitted, set ManagerApproved, raise ManagerApproved event
-        throw new NotImplementedException();
+       if (Status != LeaveStatus.Submitted)
+            throw new InvalidOperationException("Only submitted requests can be approved by manager.");
+
+        Status = LeaveStatus.ManagerApproved;
+        RaiseDomainEvent(new ManagerApproved(Id, managerId, comment));
     }
 
     public void RejectByManager(Guid managerId, string reason)
     {
-        // TODO: guard Status == Submitted, reason not empty, raise ManagerRejected event
-        throw new NotImplementedException();
+        if (Status != LeaveStatus.Submitted)
+            throw new InvalidOperationException("Only submitted requests can be rejected by manager.");
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new InvalidOperationException("Rejection reason must be provided.");
+
+        Status = LeaveStatus.ManagerRejected;
+        RaiseDomainEvent(new ManagerRejected(Id, managerId, reason));
     }
 
     public void ApproveByHr(Guid hrId, string comment, LeaveBalance balance)
     {
-        // TODO: guard Status == ManagerApproved, deduct balance, raise HrApproved event
-        throw new NotImplementedException();
+        if (Status != LeaveStatus.ManagerApproved)
+            throw new InvalidOperationException("Only manager approved requests can be approved by HR.");
+
+        balance.Deduct(TotalDays);
+        Status = LeaveStatus.HrApproved;
+        RaiseDomainEvent(new HrApproved(Id, hrId, comment));
     }
 
     public void RejectByHr(Guid hrId, string reason)
     {
-        // TODO: guard Status == ManagerApproved, raise HrRejected event
-        throw new NotImplementedException();
+        if (Status != LeaveStatus.ManagerApproved)
+            throw new InvalidOperationException("Only manager approved requests can be rejected by HR.");
+
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new InvalidOperationException("Rejection reason must be provided.");
+
+        Status = LeaveStatus.HrRejected;
+        RaiseDomainEvent(new HrRejected(Id, hrId, reason));
     }
 
     public void Withdraw()
     {
-        // TODO: guard not yet HrApproved, raise LeaveWithdrawn event
-        throw new NotImplementedException();
+        if (Status != LeaveStatus.Submitted && Status != LeaveStatus.ManagerApproved)
+            throw new InvalidOperationException("Only submitted and manager approved requests can be withdrawn.");
+
+        Status = LeaveStatus.Withdrawn;
+        RaiseDomainEvent(new LeaveWithdrawn(Id, EmployeeId));
     }
 
     public void Cancel(DateOnly cancelledOn, LeaveBalance balance)
     {
-        // TODO: guard Status == HrApproved and cancelledOn < FromDate, restore balance, raise LeaveCancelled
-        throw new NotImplementedException();
+        if (Status != LeaveStatus.HrApproved)
+            throw new InvalidOperationException("Only HR approved requests can be cancelled.");
+
+        if (cancelledOn >= FromDate )
+            throw new InvalidOperationException("Cancellation date must be before the leave period.");
+
+        balance.Restore(TotalDays);
+        Status = LeaveStatus.Cancelled;
+        RaiseDomainEvent(new LeaveCancelled(Id, EmployeeId, cancelledOn));
     }
 }

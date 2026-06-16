@@ -7,6 +7,16 @@ public record RejectByHrCommand(Guid LeaveRequestId, Guid HrId, string Reason);
 
 public class RejectByHrCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
-    public Task HandleAsync(RejectByHrCommand command, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async Task HandleAsync(RejectByHrCommand command, CancellationToken ct = default)
+    {
+        var leaveRequest = await repository.GetByIdAsync(command.LeaveRequestId, ct);
+
+        if (leaveRequest is null)
+            throw new InvalidOperationException("Leave request not found.");
+
+        leaveRequest.RejectByHr(command.HrId, command.Reason);
+
+        await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
+        await repository.SaveChangesAsync(ct);
+    }  
 }

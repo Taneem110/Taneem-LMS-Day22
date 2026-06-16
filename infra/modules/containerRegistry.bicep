@@ -8,8 +8,8 @@ param resourcePrefix string
 @allowed(['Basic', 'Standard', 'Premium'])
 param sku string
 
-// ACR name must be alphanumeric only — no dashes
-var registryName = replace('${resourcePrefix}acr', '-', '')
+// ACR name must be alphanumeric only — no dashes, suffix ensures global uniqueness
+var registryName = '${replace(resourcePrefix, '-', '')}${substring(uniqueString(resourceGroup().id), 0, 6)}'
 
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: registryName

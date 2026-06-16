@@ -1,5 +1,7 @@
 using LeaveManagement.Leave.Domain;
 using Microsoft.AspNetCore.Mvc;
+using LeaveManagement.Leave.Application.Commands;
+using LeaveManagement.Leave.Application.Queries;
 
 namespace LeaveManagement.Api.Endpoints;
 
@@ -9,31 +11,64 @@ public static class LeaveEndpoints
     {
         var g = app.MapGroup("/api/leaves").WithTags("Leave");
 
-        g.MapPost("/", ([FromBody] SubmitLeaveRequest req) =>
-            Results.StatusCode(501));
+        g.MapPost("/", async ([FromBody] SubmitLeaveRequest req, [FromServices] SubmitLeaveCommandHandler handler) =>
+        {
+            var id = await handler.HandleAsync(new SubmitLeaveCommand(
+                req.EmployeeId, req.LeaveType, req.FromDate, req.ToDate));
+            return Results.Ok(id);
+        });
 
-        g.MapGet("/{employeeId:guid}", (Guid employeeId) =>
-            Results.StatusCode(501));
+        g.MapGet("/{employeeId:guid}", async (Guid employeeId, [FromServices] GetLeaveRequestsQueryHandler handler) =>
+        {
+            var result = await handler.HandleAsync(new GetLeaveRequestsQuery(employeeId));
+            return Results.Ok(result);
+        });
 
-        g.MapPatch("/{id:guid}/manager-approve", (Guid id, [FromBody] ActorRequest req) =>
-            Results.StatusCode(501));
+        g.MapGet("/{id:guid}/detail", async (Guid id, [FromServices] GetLeaveRequestByIdQueryHandler handler) =>
+        {
+            var result = await handler.HandleAsync(new GetLeaveRequestByIdQuery(id));
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        });
 
-        g.MapPatch("/{id:guid}/manager-reject", (Guid id, [FromBody] ActorRequest req) =>
-            Results.StatusCode(501));
+        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, [FromBody] ApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler) =>
+        {
+            await handler.HandleAsync(new ApproveByManagerCommand(id, req.ActorId, req.Comment));
+            return Results.NoContent();
+        });
 
-        g.MapPatch("/{id:guid}/hr-approve", (Guid id, [FromBody] ActorRequest req) =>
-            Results.StatusCode(501));
+        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, [FromBody] RejectRequest req, [FromServices] RejectByManagerCommandHandler handler) =>
+        {
+            await handler.HandleAsync(new RejectByManagerCommand(id, req.ActorId, req.Reason));
+            return Results.NoContent();
+        });
 
-        g.MapPatch("/{id:guid}/hr-reject", (Guid id, [FromBody] ActorRequest req) =>
-            Results.StatusCode(501));
+        g.MapPatch("/{id:guid}/hr-approve", async (Guid id, [FromBody] ApproveRequest req, [FromServices] ApproveByHrCommandHandler handler) =>
+        {
+            await handler.HandleAsync(new ApproveByHrCommand(id, req.ActorId, req.Comment));
+            return Results.NoContent();
+        });
 
-        g.MapPatch("/{id:guid}/withdraw", (Guid id) =>
-            Results.StatusCode(501));
+        g.MapPatch("/{id:guid}/hr-reject", async (Guid id, [FromBody] RejectRequest req, [FromServices] RejectByHrCommandHandler handler) =>
+        {
+            await handler.HandleAsync(new RejectByHrCommand(id, req.ActorId, req.Reason));
+            return Results.NoContent();
+        });
 
-        g.MapDelete("/{id:guid}", (Guid id) =>
-            Results.StatusCode(501));
+        g.MapPatch("/{id:guid}/withdraw", async (Guid id, [FromServices] WithdrawLeaveCommandHandler handler) =>
+        {
+            await handler.HandleAsync(new WithdrawLeaveCommand(id));
+            return Results.NoContent();
+        });
+
+        g.MapPatch("/{id:guid}/cancel", async (Guid id, [FromBody] CancelRequest req, [FromServices] CancelLeaveCommandHandler handler) =>
+        {
+            await handler.HandleAsync(new CancelLeaveCommand(id, req.CancelledOn));
+            return Results.NoContent();
+        });
     }
 }
 
 public record SubmitLeaveRequest(Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate);
-public record ActorRequest(Guid ActorId, string Comment);
+public record ApproveRequest(Guid ActorId, string Comment);
+public record RejectRequest(Guid ActorId, string Reason);
+public record CancelRequest(DateOnly CancelledOn);

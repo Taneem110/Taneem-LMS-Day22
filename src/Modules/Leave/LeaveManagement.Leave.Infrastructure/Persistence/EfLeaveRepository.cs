@@ -6,18 +6,19 @@ namespace LeaveManagement.Leave.Infrastructure.Persistence;
 
 public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
 {
-    public Task<LeaveRequest?> GetByIdAsync(Guid id, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async Task<LeaveRequest?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => await db.LeaveRequests.FindAsync([id], ct);
 
-    public Task<LeaveBalance?> GetBalanceAsync(Guid employeeId, LeaveType leaveType, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async Task<LeaveBalance?> GetBalanceAsync(Guid employeeId, LeaveType leaveType, CancellationToken ct = default)
+        => await db.LeaveBalances.FirstOrDefaultAsync(b => b.EmployeeId == employeeId && b.LeaveType == leaveType, ct);
+    public async Task AddAsync(LeaveRequest request, CancellationToken ct = default)
+        => await db.LeaveRequests.AddAsync(request, ct);
 
-    public Task AddAsync(LeaveRequest request, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async Task<List<LeaveRequest>> ListByEmployeeAsync(Guid employeeId, LeaveStatus? status = null, CancellationToken ct = default)
+        => await db.LeaveRequests
+            .Where(r => r.EmployeeId == employeeId && (status == null || r.Status == status))
+            .ToListAsync(ct);
 
-    public Task<List<LeaveRequest>> ListByEmployeeAsync(Guid employeeId, LeaveStatus? status = null, CancellationToken ct = default)
-        => throw new NotImplementedException();
-
-    public Task SaveChangesAsync(CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async  Task SaveChangesAsync(CancellationToken ct = default)
+        => await db.SaveChangesAsync(ct);
 }

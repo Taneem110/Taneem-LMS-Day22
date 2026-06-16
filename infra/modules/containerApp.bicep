@@ -37,29 +37,6 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: true
         targetPort: 8080
       }
-      registries: [
-        {
-          server: registryLoginServer
-          identity: 'system'
-        }
-      ]
-      secrets: [
-        {
-          name: 'sql-connection-string'
-          keyVaultUrl: '${keyVaultUri}secrets/SqlConnectionString'
-          identity: 'system'
-        }
-        {
-          name: 'servicebus-connection-string'
-          keyVaultUrl: '${keyVaultUri}secrets/ServiceBusConnectionString'
-          identity: 'system'
-        }
-        {
-          name: 'appinsights-connection-string'
-          keyVaultUrl: '${keyVaultUri}secrets/AppInsightsConnectionString'
-          identity: 'system'
-        }
-      ]
     }
     template: {
       containers: [
@@ -74,18 +51,6 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'ASPNETCORE_ENVIRONMENT'
               value: 'Production'
-            }
-            {
-              name: 'ConnectionStrings__Default'
-              secretRef: 'sql-connection-string'
-            }
-            {
-              name: 'ServiceBus__ConnectionString'
-              secretRef: 'servicebus-connection-string'
-            }
-            {
-              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-              secretRef: 'appinsights-connection-string'
             }
           ]
         }

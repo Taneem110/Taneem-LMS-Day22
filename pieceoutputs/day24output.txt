@@ -1,0 +1,46 @@
+========== azure.yaml (azd config) ==========
+
+name: leave-management
+
+infra:
+  provider: bicep
+  path: infra
+  module: main
+
+services:
+  api:
+    project: ./src/Host/LeaveManagement.Api
+    language: dotnet
+    host: containerapp
+
+========== DEPLOYMENT SUMMARY ==========
+
+Stack           Status     ApiUrl                                                                SqlServer        KeyVault
+--------------  ---------  --------------------------------------------------------------------  ---------------  -----------------
+lms-dev-stack   succeeded  https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io   lms-dev-sqlsrv   lms-dev-kv5act2y
+lms-prod-stack  succeeded  https://lms-prod-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io  lms-prod-sqlsrv  lms-prod-kv5act2y
+
+========== DEV STACK ==========
+
+Stack    : lms-dev-stack
+Status   : succeeded
+ApiUrl   : https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io
+SqlServer: lms-dev-sqlsrv
+KeyVault : lms-dev-kv5act2y
+Registry : lmsdevlaedrs.azurecr.io
+
+========== PROD STACK ==========
+
+Stack    : lms-prod-stack
+Status   : succeeded
+ApiUrl   : https://lms-prod-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io
+SqlServer: lms-prod-sqlsrv
+KeyVault : lms-prod-kv5act2y
+Registry : lmsprodlaedrs.azurecr.io
+
+========== What Deployment Stacks give you over plain deployments ==========
+
+Deployment Stacks group all your Azure resources together — so if you want to delete 
+everything, you delete the stack and Azure cleans it all up automatically. With a plain 
+deployment, you'd have to delete each resource one by one. It also stops anyone from 
+making random changes to your resources outside the template.

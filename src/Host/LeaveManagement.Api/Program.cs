@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LeaveManagement.Api.Endpoints;
 using LeaveManagement.Approval.Infrastructure;
 using LeaveManagement.Leave.Infrastructure;
@@ -6,7 +7,10 @@ using LeaveManagement.Shared.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddLeaveModule(builder.Configuration);
 builder.Services.AddApprovalModule(builder.Configuration);
 builder.Services.AddNotificationsModule(builder.Configuration);
@@ -15,8 +19,21 @@ builder.Services.AddSharedInfrastructure(builder.Configuration);
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
-    app.MapOpenApi();
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 app.UseHttpsRedirection();
 app.MapLeaveEndpoints();
+
+app.MapPost("/api/seed", async (LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db) =>
+{
+    var employeeId = Guid.Parse("3fa85f64-5717-4562-b3fc-2c963f66afa6");
+    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(employeeId, LeaveManagement.Leave.Domain.LeaveType.Annual, 20));
+    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(employeeId, LeaveManagement.Leave.Domain.LeaveType.Sick, 10));
+    await db.SaveChangesAsync();
+    return Results.Ok("Seeded");
+});
+
 app.Run();

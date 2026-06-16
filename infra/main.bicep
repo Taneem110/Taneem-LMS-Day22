@@ -7,6 +7,9 @@ param environment string
 @description('Azure region for all resources')
 param location string = resourceGroup().location
 
+@description('Azure region for SQL Server — Central US accepts new servers when East US does not')
+param sqlLocation string = 'centralus'
+
 @description('Short app name used as resource name prefix')
 param appName string = 'lms'
 
@@ -31,7 +34,7 @@ param sqlAdminPassword string
 var resourcePrefix = '${appName}-${environment}'
 
 // Key Vault URI is predictable from the name — avoids circular dependency between api and keyVault
-var keyVaultUri = 'https://${resourcePrefix}-kv${az.environment().suffixes.keyvaultDns}/'
+var keyVaultUri = 'https://${resourcePrefix}-kv${substring(uniqueString(subscription().subscriptionId), 0, 6)}${az.environment().suffixes.keyvaultDns}/'
 
 // ── App Insights ──────────────────────────────────────────────────────────────
 module appInsights './modules/appInsights.bicep' = {
@@ -46,7 +49,7 @@ module appInsights './modules/appInsights.bicep' = {
 module sql './modules/sqlDatabase.bicep' = {
   name: 'sql-deploy'
   params: {
-    location: location
+    location: sqlLocation
     resourcePrefix: resourcePrefix
     skuName: sqlSkuName
     adminPassword: sqlAdminPassword

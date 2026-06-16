@@ -1,0 +1,12 @@
+name: leave-management
+
+infra:
+  provider: bicep
+  path: infra
+  module: main
+
+services:
+  api:
+    project: ./src/Host/LeaveManagement.Api
+    language: dotnet
+    host: containerapp

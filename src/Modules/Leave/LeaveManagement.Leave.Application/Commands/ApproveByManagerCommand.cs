@@ -7,6 +7,16 @@ public record ApproveByManagerCommand(Guid LeaveRequestId, Guid ManagerId, strin
 
 public class ApproveByManagerCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
-    public Task HandleAsync(ApproveByManagerCommand command, CancellationToken ct = default)
-        => throw new NotImplementedException();
+    public async Task HandleAsync(ApproveByManagerCommand command, CancellationToken ct = default)
+    {
+        var leaveRequest = await repository.GetByIdAsync(command.LeaveRequestId, ct);
+
+        if (leaveRequest is null)
+            throw new InvalidOperationException("Leave request not found.");
+
+        leaveRequest.ApproveByManager(command.ManagerId, command.Comment);
+
+        await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
+        await repository.SaveChangesAsync(ct);
+    }
 }

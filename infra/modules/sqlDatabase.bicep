@@ -14,7 +14,7 @@ param adminLogin string = 'lmsadmin'
 @description('SQL admin password')
 param adminPassword string
 
-var serverName = '${resourcePrefix}-sql'
+var serverName = '${resourcePrefix}-sqlsrv'
 var dbName = 'LeaveManagement'
 
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
