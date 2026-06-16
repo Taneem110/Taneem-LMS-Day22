@@ -1,0 +1,511 @@
+Day 23 — Bicep IaC
+==================
+
+## main.bicep
+--------------
+
+targetScope = 'resourceGroup'
+
+@description('Environment name — dev or prod')
+@allowed(['dev', 'prod'])
+param environment string
+
+@description('Azure region for all resources')
+param location string = resourceGroup().location
+
+@description('Short app name used as resource name prefix')
+param appName string = 'lms'
+
+@description('Existing Container Apps environment name')
+param containerAppsEnvironmentName string
+
+@description('SQL Database SKU — Basic for dev, S2 for prod')
+param sqlSkuName string
+
+@description('Service Bus SKU — Basic for dev, Standard for prod')
+@allowed(['Basic', 'Standard', 'Premium'])
+param serviceBusSku string
+
+@description('Container Registry SKU — Basic for dev, Standard for prod')
+@allowed(['Basic', 'Standard', 'Premium'])
+param registrySku string
+
+@secure()
+@description('SQL admin password')
+param sqlAdminPassword string
+
+var resourcePrefix = '${appName}-${environment}'
+
+// Key Vault URI is predictable from the name — avoids circular dependency between api and keyVault
+var keyVaultUri = 'https://${resourcePrefix}-kv${az.environment().suffixes.keyvaultDns}/'
+
+// ── App Insights ──────────────────────────────────────────────────────────────
+module appInsights './modules/appInsights.bicep' = {
+  name: 'appinsights-deploy'
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+  }
+}
+
+// ── SQL Database ──────────────────────────────────────────────────────────────
+module sql './modules/sqlDatabase.bicep' = {
+  name: 'sql-deploy'
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    skuName: sqlSkuName
+    adminPassword: sqlAdminPassword
+  }
+}
+
+// ── Service Bus ───────────────────────────────────────────────────────────────
+module serviceBus './modules/serviceBus.bicep' = {
+  name: 'servicebus-deploy'
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    sku: serviceBusSku
+  }
+}
+
+// ── Container Registry ────────────────────────────────────────────────────────
+module acr './modules/containerRegistry.bicep' = {
+  name: 'acr-deploy'
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    sku: registrySku
+  }
+}
+
+// ── Container App ─────────────────────────────────────────────────────────────
+module api './modules/containerApp.bicep' = {
+  name: 'api-deploy'
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    containerAppsEnvironmentName: containerAppsEnvironmentName
+    registryLoginServer: acr.outputs.loginServer
+    keyVaultUri: keyVaultUri
+  }
+}
+
+// ── Key Vault ─────────────────────────────────────────────────────────────────
+module keyVault './modules/keyVault.bicep' = {
+  name: 'keyvault-deploy'
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    appPrincipalId: api.outputs.principalId
+    sqlConnectionString: sql.outputs.connectionString
+    serviceBusConnectionString: serviceBus.outputs.connectionString
+    appInsightsConnectionString: appInsights.outputs.connectionString
+  }
+}
+
+// ── Outputs ───────────────────────────────────────────────────────────────────
+output apiUrl string = api.outputs.appUrl
+output sqlServerName string = sql.outputs.serverName
+output registryLoginServer string = acr.outputs.loginServer
+output keyVaultName string = keyVault.outputs.keyVaultName
+
+
+## Module — containerApp.bicep
+--------------------------------
+
+@description('Azure region')
+param location string
+
+@description('Resource name prefix e.g. lms-dev')
+param resourcePrefix string
+
+@description('Existing Container Apps environment name')
+param containerAppsEnvironmentName string
+
+@description('Container registry login server e.g. lmsdevacr.azurecr.io')
+param registryLoginServer string
+
+@description('Container image to run — placeholder until CI/CD is set up')
+param containerImage string = 'mcr.microsoft.com/dotnet/samples:aspnetapp'
+
+@description('Key Vault URI e.g. https://lms-dev-kv.vault.azure.net/')
+param keyVaultUri string
+
+var appName = '${resourcePrefix}-api'
+
+resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
+  name: containerAppsEnvironmentName
+}
+
+resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: appName
+  location: location
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    environmentId: environment.id
+    configuration: {
+      ingress: {
+        external: true
+        targetPort: 8080
+      }
+      registries: [
+        {
+          server: registryLoginServer
+          identity: 'system'
+        }
+      ]
+      secrets: [
+        {
+          name: 'sql-connection-string'
+          keyVaultUrl: '${keyVaultUri}secrets/SqlConnectionString'
+          identity: 'system'
+        }
+        {
+          name: 'servicebus-connection-string'
+          keyVaultUrl: '${keyVaultUri}secrets/ServiceBusConnectionString'
+          identity: 'system'
+        }
+        {
+          name: 'appinsights-connection-string'
+          keyVaultUrl: '${keyVaultUri}secrets/AppInsightsConnectionString'
+          identity: 'system'
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'lms-api'
+          image: containerImage
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: [
+            {
+              name: 'ASPNETCORE_ENVIRONMENT'
+              value: 'Production'
+            }
+            {
+              name: 'ConnectionStrings__Default'
+              secretRef: 'sql-connection-string'
+            }
+            {
+              name: 'ServiceBus__ConnectionString'
+              secretRef: 'servicebus-connection-string'
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+              secretRef: 'appinsights-connection-string'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: 0
+        maxReplicas: 3
+      }
+    }
+  }
+}
+
+output appName string = containerApp.name
+output appUrl string = 'https://${containerApp.properties.configuration.ingress.fqdn}'
+output principalId string = containerApp.identity.principalId
+
+
+## dev.bicepparam
+-----------------
+
+using '../main.bicep'
+
+param environment                  = 'dev'
+param containerAppsEnvironmentName = 'cae-52rtnrlidzqie'
+param sqlSkuName                   = 'Basic'
+param serviceBusSku                = 'Basic'
+param registrySku                  = 'Basic'
+param sqlAdminPassword             = 'Dev@1234567!'
+
+
+## prod.bicepparam
+------------------
+
+using '../main.bicep'
+
+param environment                  = 'prod'
+param containerAppsEnvironmentName = 'cae-52rtnrlidzqie'
+param sqlSkuName                   = 'S2'
+param serviceBusSku                = 'Standard'
+param registrySku                  = 'Standard'
+param sqlAdminPassword             = readEnvironmentVariable('SQL_ADMIN_PASSWORD')
+
+
+## What-If Output (dev)
+------------------------
+
+PS C:\Users\tanee\Desktop\LeaveManagement> az deployment group what-if --resource-group rg-thinkschool --template-file infra/main.bicep --parameters infra/parameters/dev.bicepparam
+>> 
+Note: The result may contain false positive predictions (noise).
+You can help us improve the accuracy of the result by opening an issue here: https://aka.ms/WhatIfIssues
+
+Resource and property changes are indicated with these symbols:
+  + Create
+  x Unsupported
+  * Ignore
+
+The deployment will update the following scopes:
+
+Scope: /
+
+
+
+Scope: /subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool
+
+  + Microsoft.App/containerApps/lms-dev-api [2024-03-01]
+
+      apiVersion:                                  "2024-03-01"
+      id:                                          "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.App/containerApps/lms-dev-api"
+      identity.type:                               "SystemAssigned"
+      location:                                    "eastus"
+      name:                                        "lms-dev-api"
+      properties.configuration.ingress.external:   true
+      properties.configuration.ingress.targetPort: 8080
+      properties.configuration.registries: [
+        0:
+
+          identity: "system"
+          server:   "[reference('/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.ContainerRegistry/registries/lmsdevacr', '2023-07-01').loginServer]"
+
+      ]
+      properties.configuration.secrets: [
+        0:
+
+          identity:    "system"
+          keyVaultUrl: "https://lms-dev-kv.vault.azure.net/secrets/SqlConnectionString"
+          name:        "*******"
+
+        1:
+
+          identity:    "system"
+          keyVaultUrl: "https://lms-dev-kv.vault.azure.net/secrets/ServiceBusConnectionString"
+          name:        "*******"
+
+        2:
+
+          identity:    "system"
+          keyVaultUrl: "https://lms-dev-kv.vault.azure.net/secrets/AppInsightsConnectionString"
+          name:        "*******"
+
+      ]
+      properties.environmentId:                    "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.App/managedEnvironments/cae-52rtnrlidzqie"
+      properties.template.containers: [
+        0:
+
+          env: [
+            0:
+
+              name:  "ASPNETCORE_ENVIRONMENT"
+              value: "Production"
+
+            1:
+
+              name:      "ConnectionStrings__Default"
+              secretRef: "*******"
+
+            2:
+
+              name:      "ServiceBus__ConnectionString"
+              secretRef: "*******"
+
+            3:
+
+              name:      "APPLICATIONINSIGHTS_CONNECTION_STRING"
+              secretRef: "*******"
+
+          ]
+          image:            "mcr.microsoft.com/dotnet/samples:aspnetapp"
+          name:             "lms-api"
+          resources.cpu:    0.5
+          resources.memory: "1Gi"
+
+      ]
+      properties.template.scale.maxReplicas:       3
+      properties.template.scale.minReplicas:       0
+      type:                                        "Microsoft.App/containerApps"
+
+  + Microsoft.ContainerRegistry/registries/lmsdevacr [2023-07-01]
+
+      apiVersion:                  "2023-07-01"
+      id:                          "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.ContainerRegistry/registries/lmsdevacr"
+      location:                    "eastus"
+      name:                        "lmsdevacr"
+      properties.adminUserEnabled: false
+      sku.name:                    "Basic"
+      type:                        "Microsoft.ContainerRegistry/registries"
+
+  + Microsoft.Insights/components/lms-dev-ai [2020-02-02]
+
+      apiVersion:                     "2020-02-02"
+      id:                             "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.Insights/components/lms-dev-ai"
+      kind:                           "web"
+      location:                       "eastus"
+      name:                           "lms-dev-ai"
+      properties.Application_Type:    "web"
+      properties.RetentionInDays:     30
+      properties.WorkspaceResourceId: "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.OperationalInsights/workspaces/lms-dev-logs"
+      type:                           "Microsoft.Insights/components"
+
+  + Microsoft.KeyVault/vaults/lms-dev-kv [2023-07-01]
+
+      apiVersion:                           "2023-07-01"
+      id:                                   "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.KeyVault/vaults/lms-dev-kv"
+      location:                             "eastus"
+      name:                                 "lms-dev-kv"
+      properties.enableRbacAuthorization:   true
+      properties.enableSoftDelete:          true
+      properties.sku.family:                "A"
+      properties.sku.name:                  "standard"
+      properties.softDeleteRetentionInDays: 7
+      properties.tenantId:                  "afb58802-ff7a-4bb1-ab21-367ff2ecfc8b"
+      type:                                 "Microsoft.KeyVault/vaults"
+
+  + Microsoft.KeyVault/vaults/lms-dev-kv/secrets/AppInsightsConnectionString [2023-07-01]
+
+      apiVersion:       "2023-07-01"
+      id:               "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.KeyVault/vaults/lms-dev-kv/secrets/AppInsightsConnectionString"
+      name:             "AppInsightsConnectionString"
+      properties.value: "*******"
+      type:             "Microsoft.KeyVault/vaults/secrets"
+
+  + Microsoft.KeyVault/vaults/lms-dev-kv/secrets/ServiceBusConnectionString [2023-07-01]
+
+      apiVersion:       "2023-07-01"
+      id:               "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.KeyVault/vaults/lms-dev-kv/secrets/ServiceBusConnectionString"
+      name:             "ServiceBusConnectionString"
+      properties.value: "*******"
+      type:             "Microsoft.KeyVault/vaults/secrets"
+
+  + Microsoft.KeyVault/vaults/lms-dev-kv/secrets/SqlConnectionString [2023-07-01]
+
+      apiVersion:       "2023-07-01"
+      id:               "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.KeyVault/vaults/lms-dev-kv/secrets/SqlConnectionString"
+      name:             "SqlConnectionString"
+      properties.value: "*******"
+      type:             "Microsoft.KeyVault/vaults/secrets"
+
+  + Microsoft.OperationalInsights/workspaces/lms-dev-logs [2023-09-01]
+
+      apiVersion:                 "2023-09-01"
+      id:                         "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.OperationalInsights/workspaces/lms-dev-logs"
+      location:                   "eastus"
+      name:                       "lms-dev-logs"
+      properties.retentionInDays: 30
+      properties.sku.name:        "PerGB2018"
+      type:                       "Microsoft.OperationalInsights/workspaces"
+
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb [2024-01-01]
+
+      apiVersion: "2024-01-01"
+      id:         "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.ServiceBus/namespaces/lms-dev-sb"
+      location:   "eastus"
+      name:       "lms-dev-sb"
+      sku.name:   "Basic"
+      type:       "Microsoft.ServiceBus/namespaces"
+
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/AuthorizationRules/lms-api [2024-01-01]
+
+      apiVersion:  "2024-01-01"
+      id:          "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.ServiceBus/namespaces/lms-dev-sb/AuthorizationRules/lms-api"
+      name:        "lms-api"
+      properties.rights: [
+        0: "Send"
+        1: "Listen"
+      ]
+      type:        "Microsoft.ServiceBus/namespaces/AuthorizationRules"
+
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/hr-approved [2024-01-01]
+
+      apiVersion:                  "2024-01-01"
+      id:                          "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/hr-approved"
+      name:                        "hr-approved"
+      properties.lockDuration:     "PT1M"
+      properties.maxDeliveryCount: 5
+      type:                        "Microsoft.ServiceBus/namespaces/queues"
+
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/leave-submitted [2024-01-01]
+
+      apiVersion:                  "2024-01-01"
+      id:                          "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/leave-submitted"
+      name:                        "leave-submitted"
+      properties.lockDuration:     "PT1M"
+      properties.maxDeliveryCount: 5
+      type:                        "Microsoft.ServiceBus/namespaces/queues"
+
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/manager-approved [2024-01-01]
+
+      apiVersion:                  "2024-01-01"
+      id:                          "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/manager-approved"
+      name:                        "manager-approved"
+      properties.lockDuration:     "PT1M"
+      properties.maxDeliveryCount: 5
+      type:                        "Microsoft.ServiceBus/namespaces/queues"
+
+  + Microsoft.Sql/servers/lms-dev-sql [2023-08-01-preview]
+
+      apiVersion:                            "2023-08-01-preview"
+      id:                                    "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.Sql/servers/lms-dev-sql"
+      location:                              "eastus"
+      name:                                  "lms-dev-sql"
+      properties.administratorLogin:         "*******"
+      properties.administratorLoginPassword: "*******"
+      properties.minimalTlsVersion:          "1.2"
+      type:                                  "Microsoft.Sql/servers"
+
+  + Microsoft.Sql/servers/lms-dev-sql/databases/LeaveManagement [2023-08-01-preview]
+
+      apiVersion:           "2023-08-01-preview"
+      id:                   "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.Sql/servers/lms-dev-sql/databases/LeaveManagement"
+      location:             "eastus"
+      name:                 "LeaveManagement"
+      properties.collation: "SQL_Latin1_General_CP1_CI_AS"
+      sku.name:             "Basic"
+      type:                 "Microsoft.Sql/servers/databases"
+
+  + Microsoft.Sql/servers/lms-dev-sql/firewallRules/AllowAzureServices [2023-08-01-preview]
+
+      apiVersion:                "2023-08-01-preview"
+      id:                        "/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.Sql/servers/lms-dev-sql/firewallRules/AllowAzureServices"
+      name:                      "AllowAzureServices"
+      properties.endIpAddress:   "0.0.0.0"
+      properties.startIpAddress: "0.0.0.0"
+      type:                      "Microsoft.Sql/servers/firewallRules"
+
+  * Microsoft.App/containerApps/day-1
+  * Microsoft.App/managedEnvironments/cae-52rtnrlidzqie
+  * Microsoft.ContainerRegistry/registries/cr52rtnrlidzqie
+  * Microsoft.Insights/components/appi-52rtnrlidzqie
+  * Microsoft.ManagedIdentity/userAssignedIdentities/id-day1-52rtnrlidzqie
+  * Microsoft.OperationalInsights/workspaces/log-52rtnrlidzqie
+  * Microsoft.Portal/dashboards/dash-52rtnrlidzqie
+  * Microsoft.ServiceBus/namespaces/taneem-quotes-servicebus
+  * Microsoft.Sql/servers/taneem-quotes-sql
+  * Microsoft.Sql/servers/taneem-quotes-sql/databases/QuotesDb
+  * Microsoft.Sql/servers/taneem-quotes-sql/databases/master
+  * Microsoft.Web/staticSites/taneem-thinkschool-quotes-ui
+
+Resource changes: 16 to create, 1 unsupported, 12 to ignore.
+
+Diagnostics (1): 
+[extensionResourceId('/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups
+/rg-thinkschool/providers/Microsoft.KeyVault/vaults/lms-dev-kv', 'Microsoft.Authorization
+/roleAssignments', guid('/subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups
+/rg-thinkschool/providers/Microsoft.KeyVault/vaults/lms-dev-kv', reference('/subscriptions
+/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool/providers/Microsoft.App
+/containerApps/lms-dev-api', '2024-03-01', 'full').identity.principalId, 'secrets-reader'))]
+ (Unsupported) Changes to the resource declared at 'properties.template.resources[5].properties.template.resources[1]' 
+ on line 1 and column 16156 cannot be analyzed because its resource ID or API version cannot 
+ be calculated until the deployment is under way. Please see https://aka.ms/WhatIfUnidentifiableResource for more guidance.
+

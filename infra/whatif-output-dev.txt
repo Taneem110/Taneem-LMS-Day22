@@ -1,0 +1,50 @@
+Command run:
+az deployment group what-if --resource-group rg-thinkschool --template-file infra/main.bicep --parameters infra/parameters/dev.bicepparam
+
+Date: 15-06-2026
+
+Note: The result may contain false positive predictions (noise).
+
+Resource and property changes are indicated with these symbols:
+  + Create
+  x Unsupported
+  * Ignore
+
+Scope: /subscriptions/769e8985-adb0-4dbf-ba7c-c9996a564478/resourceGroups/rg-thinkschool
+
+  + Microsoft.App/containerApps/lms-dev-api [2024-03-01]
+  + Microsoft.ContainerRegistry/registries/lmsdevacr [2023-07-01]
+  + Microsoft.Insights/components/lms-dev-ai [2020-02-02]
+  + Microsoft.KeyVault/vaults/lms-dev-kv [2023-07-01]
+  + Microsoft.KeyVault/vaults/lms-dev-kv/secrets/AppInsightsConnectionString [2023-07-01]
+  + Microsoft.KeyVault/vaults/lms-dev-kv/secrets/ServiceBusConnectionString [2023-07-01]
+  + Microsoft.KeyVault/vaults/lms-dev-kv/secrets/SqlConnectionString [2023-07-01]
+  + Microsoft.OperationalInsights/workspaces/lms-dev-logs [2023-09-01]
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb [2024-01-01]
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/AuthorizationRules/lms-api [2024-01-01]
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/hr-approved [2024-01-01]
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/leave-submitted [2024-01-01]
+  + Microsoft.ServiceBus/namespaces/lms-dev-sb/queues/manager-approved [2024-01-01]
+  + Microsoft.Sql/servers/lms-dev-sql [2023-08-01-preview]
+  + Microsoft.Sql/servers/lms-dev-sql/databases/LeaveManagement [2023-08-01-preview]
+  + Microsoft.Sql/servers/lms-dev-sql/firewallRules/AllowAzureServices [2023-08-01-preview]
+
+  * Microsoft.App/containerApps/day-1 (existing — ignore)
+  * Microsoft.App/managedEnvironments/cae-52rtnrlidzqie (existing — ignore)
+  * Microsoft.ContainerRegistry/registries/cr52rtnrlidzqie (existing — ignore)
+  * Microsoft.Insights/components/appi-52rtnrlidzqie (existing — ignore)
+  * Microsoft.ManagedIdentity/userAssignedIdentities/id-day1-52rtnrlidzqie (existing — ignore)
+  * Microsoft.OperationalInsights/workspaces/log-52rtnrlidzqie (existing — ignore)
+  * Microsoft.Portal/dashboards/dash-52rtnrlidzqie (existing — ignore)
+  * Microsoft.ServiceBus/namespaces/taneem-quotes-servicebus (existing — ignore)
+  * Microsoft.Sql/servers/taneem-quotes-sql (existing — ignore)
+  * Microsoft.Sql/servers/taneem-quotes-sql/databases/QuotesDb (existing — ignore)
+  * Microsoft.Sql/servers/taneem-quotes-sql/databases/master (existing — ignore)
+  * Microsoft.Web/staticSites/taneem-thinkschool-quotes-ui (existing — ignore)
+
+Resource changes: 16 to create, 1 unsupported, 12 to ignore.
+
+Diagnostics (1):
+Role assignment for Key Vault (unsupported) — cannot be analyzed until deployment is underway
+because it depends on the Container App managed identity principalId which only exists after creation.
+This is expected behavior, not an error.
