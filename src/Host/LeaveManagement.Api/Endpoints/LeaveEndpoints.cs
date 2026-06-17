@@ -30,27 +30,27 @@ public static class LeaveEndpoints
             return result is null ? Results.NotFound() : Results.Ok(result);
         });
 
-        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, [FromBody] ApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, [FromBody] ManagerApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler) =>
         {
-            await handler.HandleAsync(new ApproveByManagerCommand(id, req.ActorId, req.Comment));
+            await handler.HandleAsync(new ApproveByManagerCommand(id, req.ManagerId, req.Comment));
             return Results.NoContent();
         });
 
-        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, [FromBody] RejectRequest req, [FromServices] RejectByManagerCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, [FromBody] ManagerRejectRequest req, [FromServices] RejectByManagerCommandHandler handler) =>
         {
-            await handler.HandleAsync(new RejectByManagerCommand(id, req.ActorId, req.Reason));
+            await handler.HandleAsync(new RejectByManagerCommand(id, req.ManagerId, req.Reason));
             return Results.NoContent();
         });
 
-        g.MapPatch("/{id:guid}/hr-approve", async (Guid id, [FromBody] ApproveRequest req, [FromServices] ApproveByHrCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/hr-approve", async (Guid id, [FromBody] HrApproveRequest req, [FromServices] ApproveByHrCommandHandler handler) =>
         {
-            await handler.HandleAsync(new ApproveByHrCommand(id, req.ActorId, req.Comment));
+            await handler.HandleAsync(new ApproveByHrCommand(id, req.HrId, req.Comment));
             return Results.NoContent();
         });
 
-        g.MapPatch("/{id:guid}/hr-reject", async (Guid id, [FromBody] RejectRequest req, [FromServices] RejectByHrCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/hr-reject", async (Guid id, [FromBody] HrRejectRequest req, [FromServices] RejectByHrCommandHandler handler) =>
         {
-            await handler.HandleAsync(new RejectByHrCommand(id, req.ActorId, req.Reason));
+            await handler.HandleAsync(new RejectByHrCommand(id, req.HrId, req.Reason));
             return Results.NoContent();
         });
 
@@ -68,7 +68,11 @@ public static class LeaveEndpoints
     }
 }
 
+public record ManagerApproveRequest(Guid ManagerId, string Comment);
+public record HrApproveRequest(Guid HrId, string Comment);
+public record ManagerRejectRequest(Guid ManagerId, string Reason);
+public record HrRejectRequest(Guid HrId, string Reason);
 public record SubmitLeaveRequest(Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate);
-public record ApproveRequest(Guid ActorId, string Comment);
-public record RejectRequest(Guid ActorId, string Reason);
 public record CancelRequest(DateOnly CancelledOn);
+
+

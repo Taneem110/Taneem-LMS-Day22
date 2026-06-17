@@ -1,4 +1,7 @@
+using LeaveManagement.Approval.Application.EventHandlers;
+using LeaveManagement.Approval.Application.Interfaces;
 using LeaveManagement.Approval.Infrastructure.Persistence;
+using LeaveManagement.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,8 +12,20 @@ public static class ApprovalModuleExtensions
 {
     public static IServiceCollection AddApprovalModule(this IServiceCollection services, IConfiguration configuration)
     {
+        var connectionString = configuration.GetConnectionString("Default")!;
         services.AddDbContext<ApprovalDbContext>(opt =>
-            opt.UseSqlite(configuration.GetConnectionString("Default")));
+        {
+            if (connectionString.StartsWith("Data Source="))
+                opt.UseSqlite(connectionString);
+            else
+                opt.UseSqlServer(connectionString);
+        });
+
+        services.AddScoped<IApprovalRepository, EfApprovalRepository>();
+        services.AddScoped<ManagerApprovedHandler>();
+        services.AddScoped<HrApprovedHandler>();
+        services.AddScoped<IApprovalRecorder, EfApprovalRecorder>();
+
         return services;
     }
 }

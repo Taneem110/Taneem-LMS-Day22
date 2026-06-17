@@ -5,7 +5,7 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record ApproveByHrCommand(Guid LeaveRequestId, Guid HrId, string Comment);
 
-public class ApproveByHrCommandHandler(ILeaveRepository repository, IOutbox outbox)
+public class ApproveByHrCommandHandler(ILeaveRepository repository, IOutbox outbox, IApprovalRecorder approvalRecorder)
 {
     public async Task HandleAsync(ApproveByHrCommand command, CancellationToken ct = default)
     {
@@ -23,5 +23,8 @@ public class ApproveByHrCommandHandler(ILeaveRepository repository, IOutbox outb
 
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
+       await approvalRecorder.RecordHrApprovalAsync(command.LeaveRequestId, command.HrId, command.Comment, ct);
+
+
     }
 }

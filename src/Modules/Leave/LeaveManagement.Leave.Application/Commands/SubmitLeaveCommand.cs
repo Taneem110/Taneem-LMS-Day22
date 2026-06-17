@@ -15,12 +15,18 @@ public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outb
         if (balance is null)
             throw new InvalidOperationException("Leave balance not found for the specified employee .");
 
+        if (await repository.HasOverlappingLeaveAsync(command.EmployeeId, command.FromDate, command.ToDate, ct))
+            throw new InvalidOperationException("This leave request overlaps with an existing request.");
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
         var leaveRequest = LeaveRequest.Submit(
-            command.EmployeeId, 
-            command.LeaveType, 
-            command.FromDate, 
-            command.ToDate, 
-            balance);
+            command.EmployeeId,
+            command.LeaveType,
+            command.FromDate,
+            command.ToDate,
+            balance,
+            today);
 
         await repository.AddAsync(leaveRequest, ct);
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);

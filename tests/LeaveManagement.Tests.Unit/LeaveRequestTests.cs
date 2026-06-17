@@ -8,8 +8,19 @@ public class LeaveRequestTests
     private static LeaveBalance Balance(int days = 15) =>
         new LeaveBalance(Guid.NewGuid(), LeaveType.Annual, days);
 
-    private static DateOnly Tomorrow() => DateOnly.FromDateTime(DateTime.Today.AddDays(1));
-    private static DateOnly NextWeek() => DateOnly.FromDateTime(DateTime.Today.AddDays(7));
+    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.Today);
+
+    // A Monday at least 7 days from now — clears notice period, guaranteed weekday.
+    private static DateOnly NextTestMonday()
+    {
+        var d = Today.AddDays(7);
+        while (d.DayOfWeek != DayOfWeek.Monday)
+            d = d.AddDays(1);
+        return d;
+    }
+
+    private static DateOnly Start() => NextTestMonday();           // Monday
+    private static DateOnly End()   => NextTestMonday().AddDays(4); // Friday (5 working days)
 
     // --- Submit guards ---
 
@@ -17,24 +28,58 @@ public class LeaveRequestTests
     public void Submit_PastStartDate_Throws() =>
         Assert.Throws<InvalidOperationException>(() =>
             LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
-                DateOnly.FromDateTime(DateTime.Today.AddDays(-1)), NextWeek(), Balance()));
+                Today.AddDays(-1), End(), Balance(), Today));
 
     [Fact]
     public void Submit_EndBeforeStart_Throws() =>
         Assert.Throws<InvalidOperationException>(() =>
-            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, NextWeek(), Tomorrow(), Balance()));
+            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, End(), Start(), Balance(), Today));
 
     [Fact]
     public void Submit_InsufficientBalance_Throws() =>
         Assert.Throws<InvalidOperationException>(() =>
-            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance(days: 0)));
+            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(days: 0), Today));
+
+    [Fact]
+    public void Submit_WithinNoticePeriod_Throws() =>
+        Assert.Throws<InvalidOperationException>(() =>
+            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
+                Today.AddDays(1), Today.AddDays(5), Balance(), Today));
+
+    [Fact]
+    public void Submit_ExceedsMaxConsecutiveDays_Throws() =>
+        Assert.Throws<InvalidOperationException>(() =>
+            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
+                Start(), Start().AddDays(LeaveRequest.MaxConsecutiveCalendarDays), Balance(days: 100), Today));
+
+    [Fact]
+    public void Submit_StartOnSaturday_Throws() =>
+        Assert.Throws<InvalidOperationException>(() =>
+            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
+                NextTestMonday().AddDays(-2), End(), Balance(), Today)); // Saturday
+
+    [Fact]
+    public void Submit_EndOnSunday_Throws() =>
+        Assert.Throws<InvalidOperationException>(() =>
+            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
+                Start(), NextTestMonday().AddDays(6), Balance(), Today)); // Sunday
 
     [Fact]
     public void Submit_Valid_RaisesLeaveSubmittedEvent()
     {
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance());
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(), Today);
         Assert.Single(req.DomainEvents);
         Assert.IsType<LeaveSubmitted>(req.DomainEvents[0]);
+    }
+
+    [Fact]
+    public void Submit_WeekendDaysNotCountedInBalance()
+    {
+        // Mon to Fri+1week = 12 calendar days, 10 working days (2 weekends skipped)
+        var mon = Start();
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, mon, mon.AddDays(11), Balance(days: 10), Today);
+        // Mon+11 = Friday of week 3 = 10 working days, 2 weekends skipped
+        Assert.Equal(10, req.TotalDays);
     }
 
     // --- Manager approval ---
@@ -42,7 +87,7 @@ public class LeaveRequestTests
     [Fact]
     public void ApproveByManager_FromSubmitted_SetsStatus()
     {
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance());
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(), Today);
         req.ClearDomainEvents();
         req.ApproveByManager(Guid.NewGuid(), "OK");
         Assert.Equal(LeaveStatus.ManagerApproved, req.Status);
@@ -52,7 +97,7 @@ public class LeaveRequestTests
     [Fact]
     public void ApproveByManager_WhenAlreadyApproved_Throws()
     {
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance());
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(), Today);
         req.ApproveByManager(Guid.NewGuid(), "OK");
         Assert.Throws<InvalidOperationException>(() => req.ApproveByManager(Guid.NewGuid(), "again"));
     }
@@ -60,14 +105,14 @@ public class LeaveRequestTests
     [Fact]
     public void RejectByManager_EmptyReason_Throws()
     {
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance());
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(), Today);
         Assert.Throws<InvalidOperationException>(() => req.RejectByManager(Guid.NewGuid(), ""));
     }
 
     [Fact]
     public void RejectByManager_WithReason_SetsStatus()
     {
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance());
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(), Today);
         req.RejectByManager(Guid.NewGuid(), "Busy period");
         Assert.Equal(LeaveStatus.ManagerRejected, req.Status);
     }
@@ -78,7 +123,7 @@ public class LeaveRequestTests
     public void ApproveByHr_WithoutManagerApproval_Throws()
     {
         var balance = Balance();
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), balance);
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), balance, Today);
         Assert.Throws<InvalidOperationException>(() => req.ApproveByHr(Guid.NewGuid(), "OK", balance));
     }
 
@@ -87,9 +132,9 @@ public class LeaveRequestTests
     {
         var employeeId = Guid.NewGuid();
         var balance = new LeaveBalance(employeeId, LeaveType.Annual, 15);
-        var req = LeaveRequest.Submit(employeeId, LeaveType.Annual, Tomorrow(), NextWeek(), balance);
+        var req = LeaveRequest.Submit(employeeId, LeaveType.Annual, Start(), End(), balance, Today);
         req.ApproveByManager(Guid.NewGuid(), "OK");
-        var days = req.TotalDays;
+        var days = req.TotalDays; // 5 working days (Mon–Fri)
         req.ApproveByHr(Guid.NewGuid(), "Final OK", balance);
         Assert.Equal(LeaveStatus.HrApproved, req.Status);
         Assert.Equal(15 - days, balance.AvailableDays);
@@ -100,7 +145,7 @@ public class LeaveRequestTests
     [Fact]
     public void Withdraw_FromSubmitted_Succeeds()
     {
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance());
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(), Today);
         req.Withdraw();
         Assert.Equal(LeaveStatus.Withdrawn, req.Status);
     }
@@ -108,7 +153,7 @@ public class LeaveRequestTests
     [Fact]
     public void Withdraw_FromManagerApproved_Succeeds()
     {
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), Balance());
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), Balance(), Today);
         req.ApproveByManager(Guid.NewGuid(), "OK");
         req.Withdraw();
         Assert.Equal(LeaveStatus.Withdrawn, req.Status);
@@ -118,7 +163,7 @@ public class LeaveRequestTests
     public void Withdraw_FromHrApproved_Throws()
     {
         var balance = Balance();
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), balance);
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), balance, Today);
         req.ApproveByManager(Guid.NewGuid(), "OK");
         req.ApproveByHr(Guid.NewGuid(), "Final", balance);
         Assert.Throws<InvalidOperationException>(() => req.Withdraw());
@@ -131,11 +176,10 @@ public class LeaveRequestTests
     {
         var employeeId = Guid.NewGuid();
         var balance = new LeaveBalance(employeeId, LeaveType.Annual, 15);
-        var req = LeaveRequest.Submit(employeeId, LeaveType.Annual, Tomorrow(), NextWeek(), balance);
+        var req = LeaveRequest.Submit(employeeId, LeaveType.Annual, Start(), End(), balance, Today);
         req.ApproveByManager(Guid.NewGuid(), "OK");
-        var days = req.TotalDays;
         req.ApproveByHr(Guid.NewGuid(), "Final", balance);
-        req.Cancel(DateOnly.FromDateTime(DateTime.Today), balance);
+        req.Cancel(Today, balance);
         Assert.Equal(LeaveStatus.Cancelled, req.Status);
         Assert.Equal(15, balance.AvailableDays);
     }
@@ -144,9 +188,9 @@ public class LeaveRequestTests
     public void Cancel_AfterLeaveStarts_Throws()
     {
         var balance = Balance();
-        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Tomorrow(), NextWeek(), balance);
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual, Start(), End(), balance, Today);
         req.ApproveByManager(Guid.NewGuid(), "OK");
         req.ApproveByHr(Guid.NewGuid(), "Final", balance);
-        Assert.Throws<InvalidOperationException>(() => req.Cancel(NextWeek(), balance));
+        Assert.Throws<InvalidOperationException>(() => req.Cancel(Start(), balance));
     }
 }

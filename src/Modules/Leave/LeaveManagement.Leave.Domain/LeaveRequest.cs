@@ -11,19 +11,39 @@ public class LeaveRequest : AggregateRoot
     public DateOnly FromDate { get; private set; }
     public DateOnly ToDate { get; private set; }
     public LeaveStatus Status { get; private set; }
-    public int TotalDays => ToDate.DayNumber - FromDate.DayNumber + 1;
+
+    // Working days only — weekends excluded from balance deduction.
+    public int TotalDays => CountWorkingDays(FromDate, ToDate);
+
+    // Leave policy constants — easy to find and tweak.
+    public const int MinimumNoticeDays = 3;
+    public const int MaxConsecutiveCalendarDays = 30;
 
     private LeaveRequest() { }
 
-    public static LeaveRequest Submit(Guid employeeId, LeaveType leaveType, DateOnly fromDate, DateOnly toDate, LeaveBalance balance)
+    public static LeaveRequest Submit(Guid employeeId, LeaveType leaveType, DateOnly fromDate, DateOnly toDate, LeaveBalance balance, DateOnly today)
     {
-        
-        if (fromDate > toDate) 
+        if (fromDate > toDate)
             throw new InvalidOperationException("FromDate must be on or before ToDate.");
-        
-        int days = toDate.DayNumber - fromDate.DayNumber + 1;
 
-        if (balance.AvailableDays < days)
+        if (fromDate < today)
+            throw new InvalidOperationException("Leave cannot start in the past.");
+
+        if (fromDate < today.AddDays(MinimumNoticeDays))
+            throw new InvalidOperationException($"Leave must be requested at least {MinimumNoticeDays} days in advance.");
+
+        if (fromDate.DayOfWeek == DayOfWeek.Saturday || fromDate.DayOfWeek == DayOfWeek.Sunday)
+            throw new InvalidOperationException("Leave cannot start on a weekend.");
+
+        if (toDate.DayOfWeek == DayOfWeek.Saturday || toDate.DayOfWeek == DayOfWeek.Sunday)
+            throw new InvalidOperationException("Leave cannot end on a weekend.");
+
+        int calendarDays = toDate.DayNumber - fromDate.DayNumber + 1;
+        if (calendarDays > MaxConsecutiveCalendarDays)
+            throw new InvalidOperationException($"A single leave request cannot exceed {MaxConsecutiveCalendarDays} calendar days.");
+
+        int workingDays = CountWorkingDays(fromDate, toDate);
+        if (balance.AvailableDays < workingDays)
             throw new InvalidOperationException("Insufficient leave balance.");
 
         var leaveRequest = new LeaveRequest
@@ -37,13 +57,12 @@ public class LeaveRequest : AggregateRoot
         };
 
         leaveRequest.RaiseDomainEvent(new LeaveSubmitted(leaveRequest.Id, employeeId, fromDate, toDate));
-
         return leaveRequest;
     }
 
     public void ApproveByManager(Guid managerId, string comment)
     {
-       if (Status != LeaveStatus.Submitted)
+        if (Status != LeaveStatus.Submitted)
             throw new InvalidOperationException("Only submitted requests can be approved by manager.");
 
         Status = LeaveStatus.ManagerApproved;
@@ -98,11 +117,24 @@ public class LeaveRequest : AggregateRoot
         if (Status != LeaveStatus.HrApproved)
             throw new InvalidOperationException("Only HR approved requests can be cancelled.");
 
-        if (cancelledOn >= FromDate )
+        if (cancelledOn >= FromDate)
             throw new InvalidOperationException("Cancellation date must be before the leave period.");
 
         balance.Restore(TotalDays);
         Status = LeaveStatus.Cancelled;
         RaiseDomainEvent(new LeaveCancelled(Id, EmployeeId, cancelledOn));
+    }
+
+    private static int CountWorkingDays(DateOnly from, DateOnly to)
+    {
+        int count = 0;
+        var current = from;
+        while (current <= to)
+        {
+            if (current.DayOfWeek != DayOfWeek.Saturday && current.DayOfWeek != DayOfWeek.Sunday)
+                count++;
+            current = current.AddDays(1);
+        }
+        return count;
     }
 }

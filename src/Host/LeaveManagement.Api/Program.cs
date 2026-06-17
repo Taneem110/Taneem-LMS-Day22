@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LeaveManagement.Api.Endpoints;
+using LeaveManagement.Api.Middleware;
 using LeaveManagement.Approval.Infrastructure;
 using LeaveManagement.Leave.Infrastructure;
 using LeaveManagement.Notifications.Infrastructure;
@@ -7,6 +8,9 @@ using LeaveManagement.Shared.Infrastructure;
 using Microsoft.Identity.Web;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddMicrosoftIdentityWebApiAuthentication(builder.Configuration);
 builder.Services.AddAuthorization();
@@ -27,6 +31,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseExceptionHandler();
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();

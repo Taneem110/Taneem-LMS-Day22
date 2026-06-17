@@ -19,6 +19,13 @@ public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
             .Where(r => r.EmployeeId == employeeId && (status == null || r.Status == status))
             .ToListAsync(ct);
 
+    public async Task<bool> HasOverlappingLeaveAsync(Guid employeeId, DateOnly fromDate, DateOnly toDate, CancellationToken ct = default)
+        => await db.LeaveRequests.AnyAsync(r =>
+            r.EmployeeId == employeeId
+            && (r.Status == LeaveStatus.Submitted || r.Status == LeaveStatus.ManagerApproved || r.Status == LeaveStatus.HrApproved)
+            && r.FromDate <= toDate
+            && fromDate <= r.ToDate, ct);
+
     public async  Task SaveChangesAsync(CancellationToken ct = default)
         => await db.SaveChangesAsync(ct);
 }
