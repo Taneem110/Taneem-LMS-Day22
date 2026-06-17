@@ -55,7 +55,7 @@ Middleware (Program.cs):
   "ConnectionStrings": {
     "Default": "Data Source=lms-dev.db",
     "ServiceBus": "",
-    "AzureSql": "Server=tcp:lms-dev-sqlsrv...;Authentication=Active Directory Managed Identity;Encrypt=True;"
+    "AzureSql": "Server=tcp:lms-dev-sqlsrv.database.windows.net,1433;Database=LeaveManagement;Authentication=Active Directory Managed Identity;Encrypt=True;"
   },
   "ServiceBus": {
     "Namespace": ""
@@ -70,3 +70,7 @@ Middleware (Program.cs):
 No passwords. No connection string keys. No secrets.
 SQL uses Managed Identity. Service Bus uses Managed Identity.
 App Insights connection string lives in Key Vault — referenced, not pasted.
+
+Screenshots Link:
+https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/tree/day25-identity-entra-id/screenshots/day25SS
+
