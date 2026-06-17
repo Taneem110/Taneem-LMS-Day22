@@ -37,6 +37,13 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: true
         targetPort: 8080
       }
+      secrets: [
+        {
+          name: 'appinsights-connection-string'
+          keyVaultUrl: '${keyVaultUri}secrets/AppInsightsConnectionString'
+          identity: 'system'
+        }
+      ]
     }
     template: {
       containers: [
@@ -51,6 +58,18 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'ASPNETCORE_ENVIRONMENT'
               value: 'Production'
+            }
+            {
+              name: 'ConnectionStrings__Default'
+              value: 'Server=tcp:${resourcePrefix}-sqlsrv.database.windows.net,1433;Database=LeaveManagement;Authentication=Active Directory Managed Identity;Encrypt=True;'
+            }
+            {
+              name: 'ServiceBus__Namespace'
+              value: '${resourcePrefix}-bus.servicebus.windows.net'
+            }
+            {
+              name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+              secretRef: 'appinsights-connection-string'
             }
           ]
         }

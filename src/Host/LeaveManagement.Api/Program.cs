@@ -4,9 +4,12 @@ using LeaveManagement.Approval.Infrastructure;
 using LeaveManagement.Leave.Infrastructure;
 using LeaveManagement.Notifications.Infrastructure;
 using LeaveManagement.Shared.Infrastructure;
+using Microsoft.Identity.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddMicrosoftIdentityWebApiAuthentication(builder.Configuration);
+builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -25,6 +28,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapLeaveEndpoints();
 
 app.MapPost("/api/seed", async (LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db) =>

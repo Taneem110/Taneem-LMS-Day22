@@ -1,3 +1,4 @@
+using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 using LeaveManagement.Shared.Domain;
 using LeaveManagement.Shared.Infrastructure.Outbox;
@@ -11,12 +12,21 @@ public static class SharedModuleExtensions
 {
     public static IServiceCollection AddSharedInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        var connectionString = configuration.GetConnectionString("Default")!;
         services.AddDbContext<SharedDbContext>(opt =>
-            opt.UseSqlite(configuration.GetConnectionString("Default")));
+        {
+            if (connectionString.StartsWith("Data Source="))
+                opt.UseSqlite(connectionString);
+            else
+                opt.UseSqlServer(connectionString);
+        });
 
         var serviceBusConnection = configuration.GetConnectionString("ServiceBus");
+        var serviceBusNamespace = configuration["ServiceBus:Namespace"];
         if (!string.IsNullOrEmpty(serviceBusConnection))
             services.AddSingleton(new ServiceBusClient(serviceBusConnection));
+        else if (!string.IsNullOrEmpty(serviceBusNamespace))
+            services.AddSingleton(new ServiceBusClient(serviceBusNamespace, new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)));
 
         services.AddScoped<IOutbox, EfOutbox>();
         services.AddHostedService<OutboxRelay>();

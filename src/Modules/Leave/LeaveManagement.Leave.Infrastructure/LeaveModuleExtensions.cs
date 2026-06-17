@@ -13,8 +13,14 @@ public static class LeaveModuleExtensions
 {
     public static IServiceCollection AddLeaveModule(this IServiceCollection services, IConfiguration configuration)
     {
+        var connectionString = configuration.GetConnectionString("Default")!;
         services.AddDbContext<LeaveDbContext>(opt =>
-            opt.UseSqlite(configuration.GetConnectionString("Default")));
+        {
+            if (connectionString.StartsWith("Data Source="))
+                opt.UseSqlite(connectionString);
+            else
+                opt.UseSqlServer(connectionString);
+        });
 
         services.AddScoped<ILeaveRepository, EfLeaveRepository>();
 

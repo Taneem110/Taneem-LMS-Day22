@@ -1,0 +1,72 @@
+========== MI Wiring ==========
+
+--- API → SQL (Managed Identity, no password) ---
+Connection string (set via Container App env var in Azure):
+Server=tcp:lms-dev-sqlsrv.database.windows.net,1433;Database=LeaveManagement;Authentication=Active Directory Managed Identity;Encrypt=True;
+
+SQL contained user created:
+  CREATE USER [lms-dev-api] FROM EXTERNAL PROVIDER;
+  ALTER ROLE db_datareader ADD MEMBER [lms-dev-api];
+  ALTER ROLE db_datawriter ADD MEMBER [lms-dev-api];
+  ALTER ROLE db_ddladmin ADD MEMBER [lms-dev-api];
+
+--- API → Service Bus (Managed Identity, no key) ---
+Namespace (set via Container App env var in Azure):
+  lms-dev-bus.servicebus.windows.net
+
+RBAC role assigned:
+  Role : Azure Service Bus Data Owner
+  Scope: /resourceGroups/rg-thinkschool/providers/Microsoft.ServiceBus/namespaces/lms-dev-bus
+
+Code (SharedModuleExtensions.cs):
+  services.AddSingleton(new ServiceBusClient(serviceBusNamespace, new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)));
+
+========== Key Vault Reference ==========
+
+Container App secret pulls App Insights connection string from Key Vault at runtime:
+
+  secrets: [
+    {
+      name: 'appinsights-connection-string'
+      keyVaultUrl: '${keyVaultUri}secrets/AppInsightsConnectionString'
+      identity: 'system'
+    }
+  ]
+
+  env: [
+    { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', secretRef: 'appinsights-connection-string' }
+  ]
+
+========== Entra ID ==========
+
+App registered: lms-api
+AppId (ClientId) : b06dc813-a1b9-4b52-b318-b409cb27dc3f
+TenantId         : afb58802-ff7a-4bb1-ab21-367ff2ecfc8b
+
+Middleware (Program.cs):
+  builder.Services.AddMicrosoftIdentityWebApiAuthentication(builder.Configuration);
+  builder.Services.AddAuthorization();
+  app.UseAuthentication();
+  app.UseAuthorization();
+
+========== App Settings — Zero Plaintext Secrets ==========
+
+{
+  "ConnectionStrings": {
+    "Default": "Data Source=lms-dev.db",
+    "ServiceBus": "",
+    "AzureSql": "Server=tcp:lms-dev-sqlsrv...;Authentication=Active Directory Managed Identity;Encrypt=True;"
+  },
+  "ServiceBus": {
+    "Namespace": ""
+  },
+  "AzureAd": {
+    "Instance": "https://login.microsoftonline.com/",
+    "TenantId": "afb58802-ff7a-4bb1-ab21-367ff2ecfc8b",
+    "ClientId": "b06dc813-a1b9-4b52-b318-b409cb27dc3f"
+  }
+}
+
+No passwords. No connection string keys. No secrets.
+SQL uses Managed Identity. Service Bus uses Managed Identity.
+App Insights connection string lives in Key Vault — referenced, not pasted.

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using LeaveManagement.Shared.Domain;
 using Microsoft.Extensions.DependencyInjection;
-
 using Microsoft.EntityFrameworkCore;
 
 
