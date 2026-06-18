@@ -18,6 +18,7 @@ public class LeaveRequest : AggregateRoot
     // Leave policy constants — easy to find and tweak.
     public const int MinimumNoticeDays = 3;
     public const int MaxConsecutiveCalendarDays = 30;
+    public const int MaxCommentLength = 500;
 
     private LeaveRequest() { }
 
@@ -65,6 +66,9 @@ public class LeaveRequest : AggregateRoot
         if (Status != LeaveStatus.Submitted)
             throw new InvalidOperationException("Only submitted requests can be approved by manager.");
 
+        if (comment.Length > MaxCommentLength)
+            throw new InvalidOperationException($"Comment cannot exceed {MaxCommentLength} characters.");
+
         Status = LeaveStatus.ManagerApproved;
         RaiseDomainEvent(new ManagerApproved(Id, managerId, comment));
     }
@@ -77,6 +81,9 @@ public class LeaveRequest : AggregateRoot
         if (string.IsNullOrWhiteSpace(reason))
             throw new InvalidOperationException("Rejection reason must be provided.");
 
+        if (reason.Length > MaxCommentLength)
+            throw new InvalidOperationException($"Reason cannot exceed {MaxCommentLength} characters.");
+
         Status = LeaveStatus.ManagerRejected;
         RaiseDomainEvent(new ManagerRejected(Id, managerId, reason));
     }
@@ -85,6 +92,9 @@ public class LeaveRequest : AggregateRoot
     {
         if (Status != LeaveStatus.ManagerApproved)
             throw new InvalidOperationException("Only manager approved requests can be approved by HR.");
+
+        if (comment.Length > MaxCommentLength)
+            throw new InvalidOperationException($"Comment cannot exceed {MaxCommentLength} characters.");
 
         balance.Deduct(TotalDays);
         Status = LeaveStatus.HrApproved;
@@ -98,6 +108,9 @@ public class LeaveRequest : AggregateRoot
 
         if (string.IsNullOrWhiteSpace(reason))
             throw new InvalidOperationException("Rejection reason must be provided.");
+
+        if (reason.Length > MaxCommentLength)
+            throw new InvalidOperationException($"Reason cannot exceed {MaxCommentLength} characters.");
 
         Status = LeaveStatus.HrRejected;
         RaiseDomainEvent(new HrRejected(Id, hrId, reason));

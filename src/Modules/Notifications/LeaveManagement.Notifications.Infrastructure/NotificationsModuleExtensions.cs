@@ -1,4 +1,5 @@
-using LeaveManagement.Notifications.Application.Interfaces;
+using LeaveManagement.Shared.Domain;
+using LeaveManagement.Notifications.Application.EventHandlers;
 using LeaveManagement.Notifications.Infrastructure.Persistence;
 using LeaveManagement.Notifications.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +12,18 @@ public static class NotificationsModuleExtensions
 {
     public static IServiceCollection AddNotificationsModule(this IServiceCollection services, IConfiguration configuration)
     {
+        var connectionString = configuration.GetConnectionString("Default")!;
         services.AddDbContext<NotificationsDbContext>(opt =>
-            opt.UseSqlite(configuration.GetConnectionString("Default")));
+    {
+        if (connectionString.StartsWith("Data Source="))
+            opt.UseSqlite(connectionString);
+        else
+            opt.UseSqlServer(connectionString);
+    });
         services.AddScoped<INotificationService, EmailNotificationService>();
+        services.AddScoped<LeaveSubmittedNotificationHandler>();
+        services.AddScoped<HrApprovedNotificationHandler>();
+
         return services;
     }
 }

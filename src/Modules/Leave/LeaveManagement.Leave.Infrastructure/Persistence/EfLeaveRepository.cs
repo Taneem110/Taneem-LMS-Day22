@@ -28,4 +28,8 @@ public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
 
     public async  Task SaveChangesAsync(CancellationToken ct = default)
         => await db.SaveChangesAsync(ct);
+
+    public async Task<List<LeaveBalance>> ListBalancesAsync(Guid employeeId, CancellationToken ct = default)
+    => await db.LeaveBalances.Where(b => b.EmployeeId == employeeId).ToListAsync(ct);
+
 }

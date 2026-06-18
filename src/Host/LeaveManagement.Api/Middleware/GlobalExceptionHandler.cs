@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,9 +10,11 @@ public class GlobalExceptionHandler : IExceptionHandler
     {
         var (status, title) = exception switch
         {
-            InvalidOperationException => (StatusCodes.Status400BadRequest, "Bad Request"),
-            KeyNotFoundException       => (StatusCodes.Status404NotFound,   "Not Found"),
-            _                         => (StatusCodes.Status500InternalServerError, "Internal Server Error")
+            InvalidOperationException => (StatusCodes.Status400BadRequest,          "Bad Request"),
+            KeyNotFoundException       => (StatusCodes.Status404NotFound,            "Not Found"),
+            JsonException              => (StatusCodes.Status400BadRequest,          "Invalid Request Body"),
+            FormatException            => (StatusCodes.Status400BadRequest,          "Invalid Format"),
+            _                         => (StatusCodes.Status500InternalServerError,  "Internal Server Error")
         };
 
         var detail = exception.InnerException is not null

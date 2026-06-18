@@ -1,4 +1,4 @@
-namespace LeaveManagement.Notifications.Application.Interfaces;
+namespace LeaveManagement.Shared.Domain;
 
 public interface INotificationService
 {

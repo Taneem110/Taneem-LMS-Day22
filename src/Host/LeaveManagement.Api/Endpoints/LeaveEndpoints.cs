@@ -18,17 +18,38 @@ public static class LeaveEndpoints
             return Results.Ok(id);
         });
 
-        g.MapGet("/{employeeId:guid}", async (Guid employeeId, [FromServices] GetLeaveRequestsQueryHandler handler) =>
+        g.MapGet("/{employeeId:guid}", async (Guid employeeId, [FromQuery] string? status, [FromServices] GetLeaveRequestsQueryHandler handler) =>
         {
-            var result = await handler.HandleAsync(new GetLeaveRequestsQuery(employeeId));
+            LeaveStatus? parsedStatus = null;
+            if (status is not null)
+            {
+                if (!Enum.TryParse<LeaveStatus>(status, ignoreCase: true, out var s))
+                {
+                    var valid = string.Join(", ", Enum.GetNames<LeaveStatus>());
+                    return Results.Problem(
+                        detail: $"'{status}' is not a valid status. Valid values: {valid}.",
+                        statusCode: 400,
+                        title: "Invalid Query Parameter");
+                }
+                parsedStatus = s;
+            }
+            var result = await handler.HandleAsync(new GetLeaveRequestsQuery(employeeId, parsedStatus));
             return Results.Ok(result);
         });
+
 
         g.MapGet("/{id:guid}/detail", async (Guid id, [FromServices] GetLeaveRequestByIdQueryHandler handler) =>
         {
             var result = await handler.HandleAsync(new GetLeaveRequestByIdQuery(id));
             return result is null ? Results.NotFound() : Results.Ok(result);
         });
+
+        g.MapGet("/{employeeId:guid}/balance", async (Guid employeeId, [FromServices] GetLeaveBalancesQueryHandler handler) =>
+        {
+            var result = await handler.HandleAsync(new GetLeaveBalancesQuery(employeeId));
+            return Results.Ok(result);
+        });
+
 
         g.MapPatch("/{id:guid}/manager-approve", async (Guid id, [FromBody] ManagerApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler) =>
         {

@@ -6,7 +6,7 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record SubmitLeaveCommand(Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate);
 
-public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox)
+public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox, INotificationService notifications)
 {
     public async Task<Guid> HandleAsync(SubmitLeaveCommand command, CancellationToken ct = default)
     {
@@ -31,6 +31,8 @@ public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outb
         await repository.AddAsync(leaveRequest, ct);
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
+        await notifications.SendAsync(command.EmployeeId,
+            "Your leave request has been submitted and is pending manager approval.", ct);
 
         return leaveRequest.Id;
     }

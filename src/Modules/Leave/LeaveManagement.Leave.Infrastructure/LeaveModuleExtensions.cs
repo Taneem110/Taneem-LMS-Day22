@@ -32,6 +32,9 @@ public static class LeaveModuleExtensions
         services.AddScoped<WithdrawLeaveCommandHandler>();
         services.AddScoped<CancelLeaveCommandHandler>();
         services.AddScoped<GetLeaveRequestsQueryHandler>();
+        services.AddScoped<GetLeaveRequestByIdQueryHandler>();
+        services.AddScoped<GetLeaveBalancesQueryHandler>();
+
 
         services.AddHostedService<LeaveReminderWorker>();
 

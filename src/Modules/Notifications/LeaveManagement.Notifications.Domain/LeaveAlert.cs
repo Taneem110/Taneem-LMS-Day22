@@ -11,11 +11,21 @@ public class LeaveAlert
 
     private LeaveAlert() { }
 
-    public static LeaveAlert Create(Guid recipientId, string message)
-        => throw new NotImplementedException();
+    public static LeaveAlert Create(Guid recipientId, string message) => new()
+    {
+        Id          = Guid.NewGuid(),
+        RecipientId = recipientId,
+        Message     = message,
+        Status      = AlertStatus.Pending,
+        CreatedAt   = DateTime.UtcNow
+    };
 
     public void MarkSent()
-        => throw new NotImplementedException();
+    {
+        Status = AlertStatus.Sent;
+        SentAt = DateTime.UtcNow;
+    }
+
 }
 
 public enum AlertStatus { Pending, Sent, Failed }
