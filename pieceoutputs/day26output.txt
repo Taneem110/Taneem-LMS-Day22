@@ -111,3 +111,8 @@ leave-withdrawn    0
 leave-cancelled    0
 
 0 dead-letter messages — OutboxRelay published all events successfully.
+
+Screenshots Link:
+https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/tree/day26-app-insights-kql/screenshots/day26SS
+
+
