@@ -27,12 +27,21 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
 resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
   name: appName
   location: location
+  tags: {
+    'azd-service-name': 'api'
+  }
   identity: {
     type: 'SystemAssigned'
   }
   properties: {
     environmentId: environment.id
     configuration: {
+      registries: [
+        {
+          server: registryLoginServer
+          identity: 'system'
+        }
+      ]
       ingress: {
         external: true
         targetPort: 8080

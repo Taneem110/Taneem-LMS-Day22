@@ -1,0 +1,113 @@
+Day 26 — App Insights + KQL
+============================
+
+## OpenTelemetry Wiring — Program.cs
+--------------------------------------
+
+// Package: Azure.Monitor.OpenTelemetry.AspNetCore
+// Conditional — only activates in Azure when App Insights connection string is present.
+// OutboxRelay ActivitySource registered so worker spans appear in the same trace.
+
+if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+    builder.Services.AddOpenTelemetry()
+        .UseAzureMonitor()
+        .WithTracing(t => t.AddSource("LeaveManagement.OutboxRelay"));
+
+
+## KQL Query 1 — p50 / p99 Latency by Endpoint
+-------------------------------------------------
+
+requests
+| where timestamp > ago(30m)
+| summarize p50=percentile(duration, 50), p99=percentile(duration, 99), count=count() by name
+| order by p99 desc
+
+Results (evidence: screenshots\day26SS\kql-latency.png):
+name                                          p50 (ms)   p99 (ms)   count
+POST /api/leaves/                             321.56     2881.64    27
+GET /api/leaves/{employeeId:guid}             25.34      2404.48    43
+PATCH /api/leaves/{id:guid}/manager-approve   340.22     501.24     6
+PATCH /api/leaves/{id:guid}/hr-approve        409.21     496.64     6
+PATCH /api/leaves/{id:guid}/manager-reject    370.37     376.45     3
+
+Insight: Large p50→p99 gap on GET (25ms vs 2404ms) and POST (321ms vs 2881ms) is
+caused by cold starts — minReplicas=0 scales to zero when idle. Approval endpoints
+are slower than reads because they write to SQL AND publish to Service Bus outbox.
+
+
+## KQL Query 2 — Dependency Call Breakdown
+--------------------------------------------
+
+dependencies
+| where timestamp > ago(30m)
+| summarize calls=count(), avgMs=avg(duration) by type, name
+| order by calls desc
+
+Results (evidence: screenshots\day26SS\kql-dependencies.png):
+type                    name                               calls   avgMs
+SQL                     SQL: LeaveManagement               252     28.18
+InProc | Microsoft.AAD  ManagedIdentityCredential.Get...   14      372.53
+HTTP                    GET /msi/token                     14      241.42
+
+Insight: 252 SQL calls at 28ms avg — healthy. 14 Managed Identity token fetches
+at 372ms — cached per ~1hr, not per-request. Appear on cold starts and token expiry.
+
+
+## KQL Query 3 — Error Rate Alert
+------------------------------------
+
+requests
+| where timestamp > ago(2h)
+| summarize total=count(), failed=countif(success == false) by bin(timestamp, 2m)
+| extend errorRate = round(100.0 * failed / total, 2)
+| order by timestamp desc
+
+Results (evidence: screenshots\day26SS\kql-error-rate.png):
+timestamp              total   failed   errorRate
+6/18/2026, 6:58 AM     2       0        0          ← stable after fixes
+6/18/2026, 6:40 AM     75      8        10.67      ← traffic burst (400s + OutboxRelay crash)
+6/18/2026, 6:16 AM     1       1        100        ← first request, DB tables missing
+
+Alert threshold: errorRate > 10 over a 5-minute window.
+
+
+## Distributed Trace — API → Worker → DB
+------------------------------------------
+
+Trace context propagation implemented:
+- EfOutbox captures Activity.Current?.Id when writing outbox messages
+- OutboxRelay reads stored TraceContext and starts a linked Activity as child
+- App Insights stitches both under the same Operation ID
+
+Evidence: screenshots\day26SS\kql-distributed-traces.png
+
+Operation ID: 3be68d3021eb99a9743a37ff61f0a00d
+
+EVENT                                                  RES.   DURATION
+PATCH /api/leaves/{id}/hr-approve  (API)               204    425.9 ms
+  └─ lms-dev-sqlsrv  LeaveManagement  (SQL)                    24.1 ms
+  └─ lms-dev-sqlsrv  LeaveManagement  (SQL)                    24.7 ms
+  └─ lms-dev-sqlsrv  LeaveManagement  (SQL)                    30.1 ms
+  └─ lms-dev-sqlsrv  LeaveManagement  (SQL)                    24.3 ms
+  └─ lms-dev-sqlsrv  LeaveManagement  (SQL)                    29.2 ms
+  └─ OutboxRelay.Publish HrApproved  (Worker)                  81.5 ms ← stitched
+
+API → SQL → worker all under the same Operation ID. Distributed trace spans
+the HTTP request and the OutboxRelay background worker in one waterfall.
+
+
+## Service Bus — Worker Publishing Evidence
+--------------------------------------------
+
+Evidence: screenshots\day26SS\kql-service-bus-queues.png
+
+Queue              Active Messages
+leave-submitted    18
+manager-approved   36
+hr-approved        46
+manager-rejected   4
+hr-rejected        0
+leave-withdrawn    0
+leave-cancelled    0
+
+0 dead-letter messages — OutboxRelay published all events successfully.

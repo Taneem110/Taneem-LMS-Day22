@@ -7,10 +7,11 @@ public class SharedDbContextFactory : IDesignTimeDbContextFactory<SharedDbContex
 {
     public SharedDbContext CreateDbContext(string[] args)
     {
-        var options = new DbContextOptionsBuilder<SharedDbContext>()
-            .UseSqlite("Data Source=lms-dev.db")
-            .Options;
-
-        return new SharedDbContext(options);
+        var cs = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
+                 ?? "Data Source=lms-dev.db";
+        var builder = new DbContextOptionsBuilder<SharedDbContext>();
+        if (cs.StartsWith("Data Source=")) builder.UseSqlite(cs);
+        else builder.UseSqlServer(cs);
+        return new SharedDbContext(builder.Options);
     }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -7,11 +8,20 @@ namespace LeaveManagement.Shared.Infrastructure.Outbox;
 
 public class OutboxRelay(IServiceScopeFactory scopeFactory, ILogger<OutboxRelay> logger) : BackgroundService
 {
+    private static readonly ActivitySource Source = new("LeaveManagement.OutboxRelay");
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            await PublishPendingMessagesAsync(stoppingToken);
+            try
+            {
+                await PublishPendingMessagesAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "OutboxRelay failed — will retry in 10 s");
+            }
             await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
         }
     }
@@ -29,23 +39,35 @@ public class OutboxRelay(IServiceScopeFactory scopeFactory, ILogger<OutboxRelay>
 
         foreach (var message in pendingMessages)
         {
-           var queueName = message.EventType switch// Assuming queue name matches event type
-           {
-               "LeaveSubmitted" => "leave-submitted",
-               "ManagerApproved" => "manager-approved",
-               "HrApproved" => "hr-approved",
-               _ => null
-           };
+            var queueName = message.EventType switch
+            {
+                "LeaveSubmitted"  => "leave-submitted",
+                "ManagerApproved" => "manager-approved",
+                "HrApproved"      => "hr-approved",
+                "ManagerRejected" => "manager-rejected",
+                "HrRejected"      => "hr-rejected",
+                "LeaveWithdrawn"  => "leave-withdrawn",
+                "LeaveCancelled"  => "leave-cancelled",
+                _                 => null
+            };
 
-           if (queueName is not null)
-           {
-              await using var sender = client.CreateSender(queueName);
-              await sender.SendMessageAsync(new Azure.Messaging.ServiceBus.ServiceBusMessage(message.Payload), ct);
-           }
+            if (queueName is not null)
+            {
+                ActivityContext parentContext = message.TraceContext is not null &&
+                    ActivityContext.TryParse(message.TraceContext, null, out var ctx)
+                    ? ctx : default;
 
-           message.ProcessedAt = DateTime.UtcNow;
-           logger.LogInformation("Published {EventType} to {Queue}", message.EventType, queueName ?? "unknown");
+                using var activity = Source.StartActivity(
+                    $"OutboxRelay.Publish {message.EventType}",
+                    ActivityKind.Producer,
+                    parentContext);
 
+                await using var sender = client.CreateSender(queueName);
+                await sender.SendMessageAsync(new Azure.Messaging.ServiceBus.ServiceBusMessage(message.Payload), ct);
+            }
+
+            message.ProcessedAt = DateTime.UtcNow;
+            logger.LogInformation("Published {EventType} to {Queue}", message.EventType, queueName ?? "unknown");
         }
 
         await db.SaveChangesAsync(ct);

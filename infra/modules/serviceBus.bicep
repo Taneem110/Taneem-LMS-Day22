@@ -46,6 +46,42 @@ resource hrApprovedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
   }
 }
 
+resource managerRejectedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: namespace
+  name: 'manager-rejected'
+  properties: {
+    maxDeliveryCount: 5
+    lockDuration: 'PT1M'
+  }
+}
+
+resource hrRejectedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: namespace
+  name: 'hr-rejected'
+  properties: {
+    maxDeliveryCount: 5
+    lockDuration: 'PT1M'
+  }
+}
+
+resource leaveWithdrawnQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: namespace
+  name: 'leave-withdrawn'
+  properties: {
+    maxDeliveryCount: 5
+    lockDuration: 'PT1M'
+  }
+}
+
+resource leaveCancelledQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+  parent: namespace
+  name: 'leave-cancelled'
+  properties: {
+    maxDeliveryCount: 5
+    lockDuration: 'PT1M'
+  }
+}
+
 // Shared access rule — gives the API permission to send and listen
 resource authRule 'Microsoft.ServiceBus/namespaces/authorizationRules@2024-01-01' = {
   parent: namespace

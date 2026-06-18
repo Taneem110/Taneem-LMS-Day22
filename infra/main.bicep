@@ -88,6 +88,17 @@ module api './modules/containerApp.bicep' = {
   }
 }
 
+// ── AcrPull — Container App Managed Identity can pull images ─────────────────
+resource acrPullRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(resourceGroup().id, '7f951dda-4ed3-4680-a7ca-43fe172d538d', '${appName}-${environment}-api')
+  scope: resourceGroup()
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
+    principalId: api.outputs.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 // ── Key Vault (needs api principalId to grant access) ────────────────────────
 module keyVault './modules/keyVault.bicep' = {
   name: 'keyvault-deploy'

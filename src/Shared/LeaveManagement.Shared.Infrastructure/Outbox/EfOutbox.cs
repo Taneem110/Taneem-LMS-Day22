@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using LeaveManagement.Shared.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,8 +18,9 @@ public class EfOutbox(IServiceProvider serviceProvider) : IOutbox
         {
             db.OutboxMessages.Add(new OutboxMessage
             {
-                EventType = e.GetType().Name,
-                Payload   = JsonSerializer.Serialize(e, e.GetType())
+                EventType    = e.GetType().Name,
+                Payload      = JsonSerializer.Serialize(e, e.GetType()),
+                TraceContext = Activity.Current?.Id
             });
         }
 

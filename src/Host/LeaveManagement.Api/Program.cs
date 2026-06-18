@@ -6,8 +6,14 @@ using LeaveManagement.Leave.Infrastructure;
 using LeaveManagement.Notifications.Infrastructure;
 using LeaveManagement.Shared.Infrastructure;
 using Microsoft.Identity.Web;
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+    builder.Services.AddOpenTelemetry()
+        .UseAzureMonitor()
+        .WithTracing(t => t.AddSource("LeaveManagement.OutboxRelay"));
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
@@ -22,6 +28,8 @@ builder.Services.AddLeaveModule(builder.Configuration);
 builder.Services.AddApprovalModule(builder.Configuration);
 builder.Services.AddNotificationsModule(builder.Configuration);
 builder.Services.AddSharedInfrastructure(builder.Configuration);
+
+
 
 var app = builder.Build();
 
