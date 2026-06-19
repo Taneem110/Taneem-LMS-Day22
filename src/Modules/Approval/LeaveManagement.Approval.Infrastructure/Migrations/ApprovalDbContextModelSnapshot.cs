@@ -50,6 +50,19 @@ namespace LeaveManagement.Approval.Infrastructure.Migrations
 
                     b.ToTable("approval_steps", (string)null);
                 });
+
+            modelBuilder.Entity("LeaveManagement.Approval.Infrastructure.Persistence.ProcessedMessage", b =>
+                {
+                    b.Property<string>("MessageId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("MessageId");
+
+                    b.ToTable("approval_processed_messages", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

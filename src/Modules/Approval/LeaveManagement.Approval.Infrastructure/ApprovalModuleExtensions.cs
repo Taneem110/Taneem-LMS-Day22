@@ -25,6 +25,7 @@ public static class ApprovalModuleExtensions
         services.AddScoped<ManagerApprovedHandler>();
         services.AddScoped<HrApprovedHandler>();
         services.AddScoped<IApprovalRecorder, EfApprovalRecorder>();
+        services.AddHostedService<ApprovalSubscriberWorker>();
 
         return services;
     }

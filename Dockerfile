@@ -20,7 +20,6 @@ RUN dotnet restore src/Host/LeaveManagement.Api/LeaveManagement.Api.csproj
 COPY src/ src/
 RUN dotnet publish src/Host/LeaveManagement.Api/LeaveManagement.Api.csproj \
     -c Release \
-    --no-restore \
     -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

@@ -1,5 +1,5 @@
+using Azure.Messaging.ServiceBus;
 using LeaveManagement.Shared.Domain;
-using LeaveManagement.Notifications.Application.EventHandlers;
 using LeaveManagement.Notifications.Infrastructure.Persistence;
 using LeaveManagement.Notifications.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -21,8 +21,7 @@ public static class NotificationsModuleExtensions
             opt.UseSqlServer(connectionString);
     });
         services.AddScoped<INotificationService, EmailNotificationService>();
-        services.AddScoped<LeaveSubmittedNotificationHandler>();
-        services.AddScoped<HrApprovedNotificationHandler>();
+        services.AddHostedService<NotificationsWorker>();
 
         return services;
     }
