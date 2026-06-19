@@ -1,0 +1,156 @@
+Day 27 — Security Pass
+======================
+
+
+## 1. STRIDE Threat Model
+--------------------------
+
+System: API (Container App) | Azure SQL | Service Bus | Key Vault | Entra ID | OutboxRelay
+
+────────────────────────────────────────────────────────────────────
+S — SPOOFING
+────────────────────────────────────────────────────────────────────
+
+  S1. Caller impersonates another employee or manager
+      Component  : Leave API endpoints
+      Risk       : High
+      Mitigation : Azure AD JWT validation via AddMicrosoftIdentityWebApiAuthentication.
+                   All endpoints protected with .RequireAuthorization() on the route group.
+
+  S2. Stolen JWT token reused by attacker
+      Component  : API
+      Risk       : Medium
+      Mitigation : Tokens are short-lived (1 hour by default). Refresh tokens are
+                   scoped to the authenticated client identity only.
+
+────────────────────────────────────────────────────────────────────
+T — TAMPERING
+────────────────────────────────────────────────────────────────────
+
+  T1. Direct SQL modification bypassing domain logic
+      Component  : Azure SQL
+      Risk       : High
+      Mitigation : SQL private endpoint deployed — database not reachable from public
+                   internet. Managed Identity auth means no SQL password exists to steal.
+
+  T2. Outbox message tampered with in transit
+      Component  : Service Bus
+      Risk       : Low
+      Mitigation : AMQP messages cannot be modified in transit. Connection string stored
+                   in Key Vault and accessed via Managed Identity only.
+
+────────────────────────────────────────────────────────────────────
+R — REPUDIATION
+────────────────────────────────────────────────────────────────────
+
+  R1. Manager denies having approved a leave request
+      Component  : Approval module
+      Risk       : High
+      Mitigation : ApprovalStep records persisted in ApprovalDbContext with ManagerId,
+                   timestamp, and comment. Cannot be deleted without direct DB access.
+
+  R2. No trace of who called which API endpoint
+      Component  : API
+      Risk       : Medium
+      Mitigation : App Insights distributed tracing with W3C traceparent propagation
+                   stitched through the outbox. Every request carries a trace ID.
+
+────────────────────────────────────────────────────────────────────
+I — INFORMATION DISCLOSURE
+────────────────────────────────────────────────────────────────────
+
+  I1. Stack traces leaked in error responses
+      Component  : GlobalExceptionHandler
+      Risk       : High
+      Mitigation : GlobalExceptionHandler returns only generic titles. Inner exception
+                   messages are never exposed to the caller.
+
+  I2. Server version exposed via response headers
+      Component  : API
+      Risk       : Low
+      Mitigation : Kestrel Server header removed via o.AddServerHeader = false.
+
+  I3. SQL connection string stored in plain config
+      Component  : Configuration
+      Risk       : High
+      Mitigation : Connection string stored in Key Vault. App retrieves it via Managed
+                   Identity — no password in appsettings.json or environment variables.
+
+────────────────────────────────────────────────────────────────────
+D — DENIAL OF SERVICE
+────────────────────────────────────────────────────────────────────
+
+  D1. Oversized request body exhausts server memory
+      Component  : API
+      Risk       : Medium
+      Mitigation : MaxRequestBodySize capped at 1 MB via Kestrel limits.
+
+  D2. Slow or hung requests hold connections open
+      Component  : API
+      Risk       : Low
+      Mitigation : ASP.NET Core default request timeout applies. OutboxRelay supports
+                   cancellation tokens for clean shutdown.
+
+────────────────────────────────────────────────────────────────────
+E — ELEVATION OF PRIVILEGE
+────────────────────────────────────────────────────────────────────
+
+  E1. Employee calls a manager-only approve endpoint
+      Component  : Leave API
+      Risk       : High
+      Mitigation : .RequireAuthorization() enforced on all endpoints. A valid Azure AD
+                   Bearer token is required for every request.
+
+  E2. Key Vault role assigned is too permissive
+      Component  : Key Vault
+      Risk       : Medium
+      Mitigation : Container App identity currently holds Secrets Officer role. Should be
+                   downgraded to Secrets User (read-only). Flagged for future hardening.
+
+────────────────────────────────────────────────────────────────────
+
+
+## 2. Private Endpoint — SQL Data Tier
+----------------------------------------
+
+SQL Server (lms-dev-sqlsrv) private endpoint deployed via Azure CLI:
+
+  az network private-endpoint create \
+    --name lms-dev-sqlsrv-pe \
+    --resource-group rg-thinkschool \
+    --vnet-name lms-dev-vnet \
+    --subnet default \
+    --private-connection-resource-id $(az sql server show --name lms-dev-sqlsrv --resource-group rg-thinkschool --query id -o tsv) \
+    --group-id sqlServer \
+    --connection-name lms-dev-sqlsrv-pe-conn \
+    --location centralus
+
+Result:
+  Private IP       : 10.0.0.4
+  Connection status: Approved
+  Provisioning     : Succeeded
+  VNet/Subnet      : lms-dev-vnet / default
+
+Resources inside lms-dev-vnet now reach SQL via private IP 10.0.0.4 instead of the public endpoint.
+
+Note — Service Bus private endpoint:
+  Service Bus private endpoints require Premium SKU (~$677/month). Currently on Standard SKU.
+  Compensating control: Service Bus is accessed via Managed Identity only. Connection string
+  is stored in Key Vault — there is no credential to steal from config or environment variables.
+
+
+## 3. ZAP Baseline Scan
+------------------------
+
+Command:
+  docker run --rm --add-host=host.docker.internal:host-gateway \
+    ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+    -t http://host.docker.internal:5016
+
+Result:
+  PASS : 66
+  WARN : 1  (Non-Storable Content [10049] — ZAP confirming Cache-Control: no-store is present)
+  FAIL : 0
+
+  "Non-Storable Content" is not a vulnerability. It confirms the header is correctly set.
+  Final posture: 0 FAIL, 0 exploitable warnings.

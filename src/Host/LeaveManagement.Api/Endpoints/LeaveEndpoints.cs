@@ -9,7 +9,7 @@ public static class LeaveEndpoints
 {
     public static void MapLeaveEndpoints(this WebApplication app)
     {
-        var g = app.MapGroup("/api/leaves").WithTags("Leave");
+        var g = app.MapGroup("/api/v1/leaves").WithTags("Leave").RequireAuthorization();
 
         g.MapPost("/", async ([FromBody] SubmitLeaveRequest req, [FromServices] SubmitLeaveCommandHandler handler) =>
         {
