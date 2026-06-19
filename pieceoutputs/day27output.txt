@@ -154,3 +154,7 @@ Result:
 
   "Non-Storable Content" is not a vulnerability. It confirms the header is correctly set.
   Final posture: 0 FAIL, 0 exploitable warnings.
+
+
+Screenshots Link:
+https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/tree/day27-security-pass/screenshots/day27SS
