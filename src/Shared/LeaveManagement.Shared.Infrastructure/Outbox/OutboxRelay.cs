@@ -37,37 +37,27 @@ public class OutboxRelay(IServiceScopeFactory scopeFactory, ILogger<OutboxRelay>
             .Where(m => m.ProcessedAt == null)
             .ToListAsync(ct);
 
+        await using var sender = client.CreateSender("leave-events");
+
         foreach (var message in pendingMessages)
         {
-            var queueName = message.EventType switch
+            ActivityContext parentContext = message.TraceContext is not null &&
+                ActivityContext.TryParse(message.TraceContext, null, out var ctx)
+                ? ctx : default;
+
+            using var activity = Source.StartActivity(
+                $"OutboxRelay.Publish {message.EventType}",
+                ActivityKind.Producer,
+                parentContext);
+
+            var sbMessage = new Azure.Messaging.ServiceBus.ServiceBusMessage(message.Payload)
             {
-                "LeaveSubmitted"  => "leave-submitted",
-                "ManagerApproved" => "manager-approved",
-                "HrApproved"      => "hr-approved",
-                "ManagerRejected" => "manager-rejected",
-                "HrRejected"      => "hr-rejected",
-                "LeaveWithdrawn"  => "leave-withdrawn",
-                "LeaveCancelled"  => "leave-cancelled",
-                _                 => null
+                Subject = message.EventType
             };
-
-            if (queueName is not null)
-            {
-                ActivityContext parentContext = message.TraceContext is not null &&
-                    ActivityContext.TryParse(message.TraceContext, null, out var ctx)
-                    ? ctx : default;
-
-                using var activity = Source.StartActivity(
-                    $"OutboxRelay.Publish {message.EventType}",
-                    ActivityKind.Producer,
-                    parentContext);
-
-                await using var sender = client.CreateSender(queueName);
-                await sender.SendMessageAsync(new Azure.Messaging.ServiceBus.ServiceBusMessage(message.Payload), ct);
-            }
+            await sender.SendMessageAsync(sbMessage, ct);
 
             message.ProcessedAt = DateTime.UtcNow;
-            logger.LogInformation("Published {EventType} to {Queue}", message.EventType, queueName ?? "unknown");
+            logger.LogInformation("Published {EventType} to leave-events topic", message.EventType);
         }
 
         await db.SaveChangesAsync(ct);

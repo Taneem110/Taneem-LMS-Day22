@@ -18,64 +18,30 @@ resource namespace 'Microsoft.ServiceBus/namespaces@2024-01-01' = {
   }
 }
 
-// One queue per domain event type
-resource leaveSubmittedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
+// Single topic — all domain events fan out to subscribers
+resource leaveEventsTopic 'Microsoft.ServiceBus/namespaces/topics@2024-01-01' = {
   parent: namespace
-  name: 'leave-submitted'
+  name: 'leave-events'
+  properties: {
+    maxMessageSizeInKilobytes: 256
+    supportOrdering: true
+  }
+}
+
+// Approval module subscription — records manager/HR approval and rejection
+resource approvalSubscription 'Microsoft.ServiceBus/namespaces/topics/subscriptions@2024-01-01' = {
+  parent: leaveEventsTopic
+  name: 'approval'
   properties: {
     maxDeliveryCount: 5
     lockDuration: 'PT1M'
   }
 }
 
-resource managerApprovedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
-  parent: namespace
-  name: 'manager-approved'
-  properties: {
-    maxDeliveryCount: 5
-    lockDuration: 'PT1M'
-  }
-}
-
-resource hrApprovedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
-  parent: namespace
-  name: 'hr-approved'
-  properties: {
-    maxDeliveryCount: 5
-    lockDuration: 'PT1M'
-  }
-}
-
-resource managerRejectedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
-  parent: namespace
-  name: 'manager-rejected'
-  properties: {
-    maxDeliveryCount: 5
-    lockDuration: 'PT1M'
-  }
-}
-
-resource hrRejectedQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
-  parent: namespace
-  name: 'hr-rejected'
-  properties: {
-    maxDeliveryCount: 5
-    lockDuration: 'PT1M'
-  }
-}
-
-resource leaveWithdrawnQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
-  parent: namespace
-  name: 'leave-withdrawn'
-  properties: {
-    maxDeliveryCount: 5
-    lockDuration: 'PT1M'
-  }
-}
-
-resource leaveCancelledQueue 'Microsoft.ServiceBus/namespaces/queues@2024-01-01' = {
-  parent: namespace
-  name: 'leave-cancelled'
+// Notifications module subscription — sends alerts for all event types
+resource notificationsSubscription 'Microsoft.ServiceBus/namespaces/topics/subscriptions@2024-01-01' = {
+  parent: leaveEventsTopic
+  name: 'notifications'
   properties: {
     maxDeliveryCount: 5
     lockDuration: 'PT1M'
