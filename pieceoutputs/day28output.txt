@@ -2,97 +2,37 @@ Day 28 — Design Review + Architecture Decision Records
 ======================================================
 
 
-## 1. Architecture Decision Records
+## 1. Architecture Decision Record
 --------------------------------------
 
-Six ADRs written covering the most significant decisions made during this project.
-Each ADR documents: context, alternatives considered, the decision, and tradeoffs.
+The most significant decision made in this project — the one with the clearest
+tradeoff and a real alternative we started with before switching.
 
 ────────────────────────────────────────────────────────────────────
-ADR 001 — Transactional Outbox Pattern for Event Delivery
-────────────────────────────────────────────────────────────────────
-
-Status   : Accepted
-
-Context  :
-  When a domain event (e.g. LeaveSubmitted) must be delivered to Service Bus,
-  the naive approach is: save to DB, then publish to Service Bus in two steps.
-  A crash between the two steps loses the event permanently — no recovery path.
-
-Alternatives:
-  - Direct publish after SaveChanges
-      Save to DB, then immediately call serviceBus.PublishAsync().
-      Simple but unreliable. Crash between steps = silent event loss.
-
-  - Transactional Outbox (chosen)
-      Write the domain event to an infra_outbox table in the same DB transaction
-      as the domain change. A background OutboxRelay polls every 10 seconds and
-      publishes unprocessed messages to Service Bus.
-
-Decision :
-  Domain events are written to infra_outbox in the same SaveChangesAsync() call
-  as the domain change. OutboxRelay picks them up and publishes to Service Bus.
-  On crash, relay retries on restart — events are never lost.
-
-  await repository.AddAsync(leaveRequest, ct);        // stage domain change
-  await outbox.SaveAsync(leaveRequest.DomainEvents, ct); // same DbContext
-  await repository.SaveChangesAsync(ct);              // ONE commit, both land
-
-Tradeoffs:
-  Gained  : Events never lost. Crash-safe. Distributed trace context preserved.
-  Cost    : ~10 second delivery delay. Extra table + relay service to maintain.
-            At-least-once delivery means subscribers must handle duplicates.
-
-
-────────────────────────────────────────────────────────────────────
-ADR 002 — Business Rule Validation in the Domain, Not the API Layer
+ADR — Service Bus Topic + Subscriptions Instead of Separate Queues
 ────────────────────────────────────────────────────────────────────
 
 Status   : Accepted
 
 Context  :
-  Rules like 3-day advance notice, no weekends, max 30 days, sufficient balance,
-  and no overlapping requests must be enforced somewhere. Options: endpoint,
-  command handler, or inside the domain aggregate itself.
+  When a leave event occurs (e.g. LeaveSubmitted, ManagerApproved), two modules
+  need to react to it — Approval records an audit step, Notifications sends an
+  alert to the employee.
 
-Alternatives:
-  - Validate in the endpoint or handler
-      Put if-checks in the command handler before calling domain methods.
-      Easy but bypassable — any new entry point skips the rules.
+  The initial implementation used Azure Service Bus queues. A queue is a
+  point-to-point channel: one sender, one receiver. So to reach both modules,
+  OutboxRelay had to publish to two separate queues:
 
-  - Validate inside the domain aggregate (chosen)
-      LeaveRequest.Submit() enforces all rules itself. No caller can create
-      an invalid LeaveRequest — the object refuses invalid state regardless
-      of who calls it.
+    OutboxRelay → approval-queue       (ApprovalSubscriberWorker reads this)
+    OutboxRelay → notifications-queue  (NotificationsWorker reads this)
 
-Decision :
-  All business rules live inside LeaveRequest.Submit() and other domain methods.
-  The aggregate throws InvalidOperationException on rule violation.
-  The handler handles only infrastructure (fetch balance, check overlaps via DB).
+  This meant the OutboxRelay — which lives in the Leave module — had to know
+  the names of both downstream queues. When we added the Notifications module,
+  we had to go back and change OutboxRelay to add the second publish call.
 
-  // Inside LeaveRequest.Submit()
-  if (fromDate < today.AddDays(MinimumNoticeDays))
-      throw new InvalidOperationException("Must be submitted at least 3 days in advance.");
-  if (fromDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
-      throw new InvalidOperationException("Leave cannot start on a weekend.");
-
-Tradeoffs:
-  Gained  : Rules enforced regardless of entry point. Logic co-located with data.
-            Easy to unit test — no HTTP, no DB needed.
-  Cost    : Exceptions used for control flow. Error messages come from deep in
-            the domain — harder to customize per API consumer.
-
-
-────────────────────────────────────────────────────────────────────
-ADR 003 — Service Bus Topic + Subscriptions Instead of Separate Queues
-────────────────────────────────────────────────────────────────────
-
-Status   : Accepted
-
-Context  :
-  Two modules (Approval and Notifications) both need to receive the same domain
-  events. The initial implementation used separate queues. When Notifications was
-  added, the publisher had to know about both consumers — tight coupling.
+  The problem: the Leave module now has a hidden dependency on every other module
+  that consumes its events. Add a third module tomorrow and you change Leave again.
+  That is tight coupling — a change in one module forces a change in another.
 
 Alternatives:
   - Separate queue per consumer
@@ -118,48 +58,6 @@ Tradeoffs:
             Modules fully decoupled from each other.
   Cost    : Slightly more Azure infrastructure (topic + subscriptions vs queues).
             Each subscription retains messages independently.
-
-
-────────────────────────────────────────────────────────────────────
-ADR 004 — Idempotency via ProcessedMessages Table in Each Subscriber
-────────────────────────────────────────────────────────────────────
-
-Status   : Accepted
-
-Context  :
-  Azure Service Bus guarantees at-least-once delivery — the same message can
-  arrive more than once. Without protection, a single approval event could
-  create duplicate ApprovalStep records or send duplicate notifications.
-
-Alternatives:
-  - Trust Service Bus to deliver exactly once
-      Assume each message arrives once. Simple, but Service Bus does not
-      guarantee this. Duplicates create silent data corruption.
-
-  - ProcessedMessages table per module (chosen)
-      Before processing any message, check if its ID exists in ProcessedMessages.
-      If yes, skip. If no, process and record the ID in the same transaction.
-
-Decision :
-  Both ApprovalSubscriberWorker and NotificationsWorker check a ProcessedMessages
-  table before handling any message. The message ID is recorded in the same DB
-  transaction as the business operation. Duplicate messages are silently skipped.
-
-  var msgId = args.Message.MessageId;
-  if (await db.ProcessedMessages.AnyAsync(p => p.MessageId == msgId))
-  {
-      await args.CompleteMessageAsync(args.Message);
-      return;
-  }
-  // ... process ...
-  db.ProcessedMessages.Add(ProcessedMessage.Create(msgId));
-  await db.SaveChangesAsync();
-
-Tradeoffs:
-  Gained  : Exactly-once processing despite at-least-once delivery.
-            Safe to retry failed messages. Each module owns its own idempotency.
-  Cost    : ProcessedMessages table grows over time — needs periodic cleanup.
-            Extra DB read on every message before processing.
 
 
 ────────────────────────────────────────────────────────────────────
@@ -266,8 +164,8 @@ Day 27 — Security Pass (Done)
   Hardened API: security headers, 1MB body limit, server header removed.
   Ran OWASP ZAP baseline scan — 0 FAIL, 0 exploitable warnings.
 
-Day 28 — Design Review + ADRs (Done)
-  Wrote 4 Architecture Decision Records documenting the key decisions.
+Day 28 — Design Review + ADR (Done)
+  Wrote 1 ADR for the most significant decision: Service Bus topics over queues.
   Responded to peer critique on balance deduction placement.
   Produced this build plan.
 
