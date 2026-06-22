@@ -4,7 +4,7 @@ using LeaveManagement.Shared.Domain;
 namespace LeaveManagement.Leave.Application.Commands;
 public record CancelLeaveCommand(Guid LeaveRequestId, DateOnly CancelledOn);
 
-public class CancelLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox, INotificationService notifications)
+public class CancelLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
     public async Task HandleAsync(CancelLeaveCommand command, CancellationToken ct = default)
     {
@@ -18,7 +18,5 @@ public class CancelLeaveCommandHandler(ILeaveRepository repository, IOutbox outb
 
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
-        await notifications.SendAsync(leaveRequest.EmployeeId,
-            "Your approved leave has been successfully cancelled and your balance has been restored.", ct);
     }
 }

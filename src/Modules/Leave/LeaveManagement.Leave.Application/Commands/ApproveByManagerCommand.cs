@@ -5,7 +5,7 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record ApproveByManagerCommand(Guid LeaveRequestId, Guid ManagerId, string Comment);
 
-public class ApproveByManagerCommandHandler(ILeaveRepository repository, IOutbox outbox, IApprovalRecorder approvalRecorder, INotificationService notifications)
+public class ApproveByManagerCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
     public async Task HandleAsync(ApproveByManagerCommand command, CancellationToken ct = default)
     {
@@ -16,8 +16,5 @@ public class ApproveByManagerCommandHandler(ILeaveRepository repository, IOutbox
 
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
-        await approvalRecorder.RecordManagerApprovalAsync(command.LeaveRequestId, command.ManagerId, command.Comment, ct);
-        await notifications.SendAsync(leaveRequest.EmployeeId,
-            "Your leave request has been approved by the manager and is now pending HR approval.", ct);
     }
 }

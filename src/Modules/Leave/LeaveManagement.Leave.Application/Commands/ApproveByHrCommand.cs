@@ -5,7 +5,7 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record ApproveByHrCommand(Guid LeaveRequestId, Guid HrId, string Comment);
 
-public class ApproveByHrCommandHandler(ILeaveRepository repository, IOutbox outbox, IApprovalRecorder approvalRecorder, INotificationService notifications)
+public class ApproveByHrCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
     public async Task HandleAsync(ApproveByHrCommand command, CancellationToken ct = default)
     {
@@ -19,8 +19,5 @@ public class ApproveByHrCommandHandler(ILeaveRepository repository, IOutbox outb
 
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
-        await approvalRecorder.RecordHrApprovalAsync(command.LeaveRequestId, command.HrId, command.Comment, ct);
-        await notifications.SendAsync(leaveRequest.EmployeeId,
-            "Your leave request has been fully approved by HR.", ct);
     }
 }

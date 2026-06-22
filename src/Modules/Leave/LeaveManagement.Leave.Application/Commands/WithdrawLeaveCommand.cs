@@ -5,7 +5,7 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record WithdrawLeaveCommand(Guid LeaveRequestId);
 
-public class WithdrawLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox, INotificationService notifications)
+public class WithdrawLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
     public async Task HandleAsync(WithdrawLeaveCommand command, CancellationToken ct = default)
     {
@@ -16,7 +16,5 @@ public class WithdrawLeaveCommandHandler(ILeaveRepository repository, IOutbox ou
 
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
-        await notifications.SendAsync(leaveRequest.EmployeeId,
-            "Your leave request has been successfully withdrawn.", ct);
     }
 }

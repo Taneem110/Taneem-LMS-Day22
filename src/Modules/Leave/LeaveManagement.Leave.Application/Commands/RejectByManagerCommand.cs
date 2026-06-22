@@ -5,7 +5,7 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record RejectByManagerCommand(Guid LeaveRequestId, Guid ManagerId, string Reason);
 
-public class RejectByManagerCommandHandler(ILeaveRepository repository, IOutbox outbox, IApprovalRecorder approvalRecorder, INotificationService notifications)
+public class RejectByManagerCommandHandler(ILeaveRepository repository, IOutbox outbox)
 {
     public async Task HandleAsync(RejectByManagerCommand command, CancellationToken ct = default)
     {
@@ -19,8 +19,5 @@ public class RejectByManagerCommandHandler(ILeaveRepository repository, IOutbox 
 
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
-        await approvalRecorder.RecordManagerRejectionAsync(command.LeaveRequestId, command.ManagerId, command.Reason, ct);
-        await notifications.SendAsync(leaveRequest.EmployeeId,
-            $"Your leave request was rejected by the manager. Reason: {command.Reason}", ct);
     }
 }

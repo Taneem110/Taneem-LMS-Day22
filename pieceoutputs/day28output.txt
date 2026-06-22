@@ -1,0 +1,354 @@
+Day 28 — Design Review + Architecture Decision Records
+======================================================
+
+
+## 1. Architecture Decision Records
+--------------------------------------
+
+Six ADRs written covering the most significant decisions made during this project.
+Each ADR documents: context, alternatives considered, the decision, and tradeoffs.
+
+────────────────────────────────────────────────────────────────────
+ADR 001 — Transactional Outbox Pattern for Event Delivery
+────────────────────────────────────────────────────────────────────
+
+Status   : Accepted
+
+Context  :
+  When a domain event (e.g. LeaveSubmitted) must be delivered to Service Bus,
+  the naive approach is: save to DB, then publish to Service Bus in two steps.
+  A crash between the two steps loses the event permanently — no recovery path.
+
+Alternatives:
+  - Direct publish after SaveChanges
+      Save to DB, then immediately call serviceBus.PublishAsync().
+      Simple but unreliable. Crash between steps = silent event loss.
+
+  - Transactional Outbox (chosen)
+      Write the domain event to an infra_outbox table in the same DB transaction
+      as the domain change. A background OutboxRelay polls every 10 seconds and
+      publishes unprocessed messages to Service Bus.
+
+Decision :
+  Domain events are written to infra_outbox in the same SaveChangesAsync() call
+  as the domain change. OutboxRelay picks them up and publishes to Service Bus.
+  On crash, relay retries on restart — events are never lost.
+
+  await repository.AddAsync(leaveRequest, ct);        // stage domain change
+  await outbox.SaveAsync(leaveRequest.DomainEvents, ct); // same DbContext
+  await repository.SaveChangesAsync(ct);              // ONE commit, both land
+
+Tradeoffs:
+  Gained  : Events never lost. Crash-safe. Distributed trace context preserved.
+  Cost    : ~10 second delivery delay. Extra table + relay service to maintain.
+            At-least-once delivery means subscribers must handle duplicates.
+
+
+────────────────────────────────────────────────────────────────────
+ADR 002 — Business Rule Validation in the Domain, Not the API Layer
+────────────────────────────────────────────────────────────────────
+
+Status   : Accepted
+
+Context  :
+  Rules like 3-day advance notice, no weekends, max 30 days, sufficient balance,
+  and no overlapping requests must be enforced somewhere. Options: endpoint,
+  command handler, or inside the domain aggregate itself.
+
+Alternatives:
+  - Validate in the endpoint or handler
+      Put if-checks in the command handler before calling domain methods.
+      Easy but bypassable — any new entry point skips the rules.
+
+  - Validate inside the domain aggregate (chosen)
+      LeaveRequest.Submit() enforces all rules itself. No caller can create
+      an invalid LeaveRequest — the object refuses invalid state regardless
+      of who calls it.
+
+Decision :
+  All business rules live inside LeaveRequest.Submit() and other domain methods.
+  The aggregate throws InvalidOperationException on rule violation.
+  The handler handles only infrastructure (fetch balance, check overlaps via DB).
+
+  // Inside LeaveRequest.Submit()
+  if (fromDate < today.AddDays(MinimumNoticeDays))
+      throw new InvalidOperationException("Must be submitted at least 3 days in advance.");
+  if (fromDate.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+      throw new InvalidOperationException("Leave cannot start on a weekend.");
+
+Tradeoffs:
+  Gained  : Rules enforced regardless of entry point. Logic co-located with data.
+            Easy to unit test — no HTTP, no DB needed.
+  Cost    : Exceptions used for control flow. Error messages come from deep in
+            the domain — harder to customize per API consumer.
+
+
+────────────────────────────────────────────────────────────────────
+ADR 003 — Service Bus Topic + Subscriptions Instead of Separate Queues
+────────────────────────────────────────────────────────────────────
+
+Status   : Accepted
+
+Context  :
+  Two modules (Approval and Notifications) both need to receive the same domain
+  events. The initial implementation used separate queues. When Notifications was
+  added, the publisher had to know about both consumers — tight coupling.
+
+Alternatives:
+  - Separate queue per consumer
+      OutboxRelay publishes to approval-queue and notifications-queue separately.
+      Publisher must know every consumer. Adding a new module = changing publisher.
+
+  - Single topic with subscriptions (chosen)
+      OutboxRelay publishes once to leave-events topic. Each module has its own
+      subscription and receives a full independent copy. Publisher never changes.
+
+Decision :
+  Single Azure Service Bus topic: leave-events
+  Subscriptions: approval (→ ApprovalSubscriberWorker)
+                 notifications (→ NotificationsWorker)
+  OutboxRelay publishes once and is completely unaware of how many subscribers exist.
+
+  Topic: leave-events
+    ├── subscription: approval       → ApprovalSubscriberWorker
+    └── subscription: notifications  → NotificationsWorker
+
+Tradeoffs:
+  Gained  : Adding a new module = zero changes to Leave module. True fan-out.
+            Modules fully decoupled from each other.
+  Cost    : Slightly more Azure infrastructure (topic + subscriptions vs queues).
+            Each subscription retains messages independently.
+
+
+────────────────────────────────────────────────────────────────────
+ADR 004 — Idempotency via ProcessedMessages Table in Each Subscriber
+────────────────────────────────────────────────────────────────────
+
+Status   : Accepted
+
+Context  :
+  Azure Service Bus guarantees at-least-once delivery — the same message can
+  arrive more than once. Without protection, a single approval event could
+  create duplicate ApprovalStep records or send duplicate notifications.
+
+Alternatives:
+  - Trust Service Bus to deliver exactly once
+      Assume each message arrives once. Simple, but Service Bus does not
+      guarantee this. Duplicates create silent data corruption.
+
+  - ProcessedMessages table per module (chosen)
+      Before processing any message, check if its ID exists in ProcessedMessages.
+      If yes, skip. If no, process and record the ID in the same transaction.
+
+Decision :
+  Both ApprovalSubscriberWorker and NotificationsWorker check a ProcessedMessages
+  table before handling any message. The message ID is recorded in the same DB
+  transaction as the business operation. Duplicate messages are silently skipped.
+
+  var msgId = args.Message.MessageId;
+  if (await db.ProcessedMessages.AnyAsync(p => p.MessageId == msgId))
+  {
+      await args.CompleteMessageAsync(args.Message);
+      return;
+  }
+  // ... process ...
+  db.ProcessedMessages.Add(ProcessedMessage.Create(msgId));
+  await db.SaveChangesAsync();
+
+Tradeoffs:
+  Gained  : Exactly-once processing despite at-least-once delivery.
+            Safe to retry failed messages. Each module owns its own idempotency.
+  Cost    : ProcessedMessages table grows over time — needs periodic cleanup.
+            Extra DB read on every message before processing.
+
+
+────────────────────────────────────────────────────────────────────
+
+
+## 2. Peer Critique + How It Changed the Design
+------------------------------------------------
+
+Peer critique received:
+  During the design review, I received feedback about Leave Balance.
+  The suggestion was to move leave balance management into a separate module 
+  because it appeared to be a different responsibility from leave requests.
+
+Initial design:
+  Balance deduction happened inside ApproveByHrCommand handler — fetching the
+  balance, calling Restore/Deduct, and saving in the same transaction as the
+  status change. It worked, but it meant the Leave module owned two different
+  concerns: request lifecycle AND balance management.
+
+How it changed the design:
+  The critique reinforced keeping balance inside the Leave module because
+  balance and leave are deeply coupled — you cannot approve a leave without
+  knowing the balance, and you cannot safely deduct the balance without the
+  approval being committed atomically. Splitting them would require a distributed
+  transaction (two-phase commit) which is far more complex and fragile.
+
+  The correct response to the critique: balance is not a separate bounded context.
+  It is a value object within the Leave domain. The Leave module owns both the
+  request lifecycle and the balance — that is correct domain modelling, not a
+  violation of separation of concerns.
+
+  Result: No change to the implementation. But the reasoning was made explicit
+  in the domain model — LeaveBalance is a Value Object within the Leave aggregate
+  boundary, not a standalone entity.
+
+
+## 3. Day-by-Day Build Plan (Capstone)
+----------------------------------------
+
+── LAST WEEK (What I built) ─────────────────────────────────────────
+
+Day 22 — Capstone Scaffold (Done)
+  Built the modular monolith skeleton: Leave, Approval, Notifications modules.
+  Defined domain model: LeaveRequest aggregate, LeaveBalance, LeaveStatus enum,
+  all domain events, ILeaveRepository, IOutbox interfaces.
+  Wired up minimal API endpoints, EF DbContexts, SQLite for local dev.
+  10 REST endpoints: submit, approve/reject (manager + HR), withdraw, cancel, queries.
+
+Day 23 — Infrastructure as Code (Done)
+  Wrote Bicep templates for all Azure resources: App Service, SQL Server,
+  Service Bus, Key Vault, VNet. Parameterized for dev and prod environments.
+  Ran what-if to validate templates without deploying.
+
+  Backend (alongside exercise):
+  - Approval module: ApprovalStep.Record(), EfApprovalRepository, EfApprovalRecorder
+  - Full approve/reject flows for Manager and HR with ActorId + comment recording
+  - Business rules added to domain: 3-day notice, max 30 days, no past dates,
+    weekend block, overlap check, working-day-only balance deduction
+  - GlobalExceptionHandler: InvalidOperationException → 400, KeyNotFoundException → 404
+  - 21 unit tests added for LeaveRequest domain logic
+
+Day 24 — Deploy to Azure (Done)
+  Used azd + Deployment Stacks to deploy full infrastructure to dev and prod.
+  App running live on Azure App Service with SQL Server and Service Bus wired up.
+  Verified end-to-end: submit leave request → event published to Service Bus.
+
+  Backend (alongside exercise):
+  - Status filter on GET /api/leaves/{employeeId}?status= with 400 on invalid value
+  - GET /api/leaves/{employeeId}/balance endpoint + GetLeaveBalancesQueryHandler
+  - MaxCommentLength = 500 invariant on LeaveRequest enforced in all approval methods
+  - Notifications domain: LeaveAlert.Create(), MarkSent(), EmailNotificationService
+  - Null-coalescing pattern standardised across all 7 command handlers
+
+Day 25 — Identity + Secrets (Done)
+  Configured System-Assigned Managed Identity on the App Service.
+  Granted RBAC roles: SQL db_datareader/db_datawriter, Service Bus Data Owner.
+  Moved all secrets to Key Vault. Wired Entra ID JWT auth on all endpoints.
+  Verified: 401 without token, 200 with valid Azure AD Bearer token.
+
+  Backend (alongside exercise):
+  - Decoupled Leave command handlers from IApprovalRecorder and INotificationService
+  - Added EmployeeId to domain events: ManagerApproved, HrApproved, ManagerRejected, HrRejected
+  - Built ApprovalSubscriberWorker: reads from Service Bus, records via IApprovalRecorder
+  - Built NotificationsWorker: reads all 7 event types, sends via INotificationService
+  - Added ProcessedMessage entity + EF migration in both Approval and Notifications modules
+  - Idempotency check (MessageId dedup) before processing each Service Bus message
+
+Day 26 — Observability (Done)
+  Wired OpenTelemetry with Azure Monitor (App Insights).
+  Stitched distributed trace through the outbox — trace spans from HTTP request
+  all the way through OutboxRelay to Service Bus message processing.
+  Wrote KQL queries to query traces and find end-to-end request flows.
+
+  Backend (alongside exercise):
+  - Refactored Service Bus from 7 separate queues to single leave-events topic
+    with approval and notifications subscriptions for true fan-out delivery
+  - OutboxRelay updated to publish with Subject=EventType to topic
+  - Both workers updated to route by message Subject instead of queue name
+  - Bicep updated: replaced 7 queue resources with topic + 2 subscriptions
+
+Day 27 — Security Pass (Done)
+  Wrote STRIDE threat model covering all 6 threat categories.
+  Deployed SQL private endpoint — database not reachable from public internet.
+  Hardened API: security headers, 1MB body limit, server header removed.
+  Ran OWASP ZAP baseline scan — 0 FAIL, 0 exploitable warnings.
+
+Day 28 — Design Review + ADRs (Done)
+  Wrote 4 Architecture Decision Records documenting the key decisions.
+  Responded to peer critique on balance deduction placement.
+  Produced this build plan.
+
+── THIS WEEK (What's left to ship) ───────────────────────────────────
+
+Frontend stack: Angular 21 + TypeScript + MSAL (Azure AD auth)
+
+Day 29 — Frontend Scaffold + Employee Flow + Integration Tests
+  Infra:
+  - Add staticWebApp.bicep module to provision Azure Static Web Apps resource
+  - Wire staticWebApp module into main.bicep and dev.bicepparam
+  - Wire SWA to the same Azure AD app registration as the backend
+  - Add BACKEND_URL app setting on SWA pointing to the deployed API URL
+
+  Backend:
+  - Write EF repository integration tests using SQLite in-memory
+  - Cover: status filter, overlap check, balance listing, duplicate submission
+
+  Frontend:
+  - ng new leave-management-ui --standalone --routing --style=scss
+  - Install and configure @azure/msal-angular for Azure AD login
+  - Configure MSAL with tenantId + clientId from Azure AD
+  - Set up HttpClient interceptor to attach Bearer token to every request
+  - Define TypeScript interfaces matching API response shapes:
+      LeaveRequest, LeaveBalance, LeaveRequestSummary
+  - Set up environment.ts with API base URL (local + Azure)
+  - Routing skeleton: /dashboard, /submit, /manager, /hr, /login
+  - AuthGuard to redirect unauthenticated users to Azure AD login
+  - LeaveService: typed HttpClient wrapper for all API calls
+      submitLeave(), getMyLeaves(), getBalance(), withdraw(), cancel()
+  - Dashboard page: show leave balance cards (Annual/Sick/Casual/Maternity/Paternity)
+  - My Leaves page: list all requests with status badge, date range, days count
+  - Submit Leave form: date pickers, leave type dropdown, validation
+      block past dates and weekends in the datepicker
+      show 400 error messages from API inline on the form
+  - Withdraw button on Submitted/ManagerApproved requests
+
+Day 30 — Manager + HR Approval Screens + Business Rules
+  Backend:
+  - Max annual leave days per calendar year enforcement
+  - Notice period validation on cancellations
+  - Maternity (90 days) and paternity (7 days) separate balance pools
+
+  Frontend:
+  - Manager page: list of requests with status = Submitted
+      Approve button → modal with comment input → PATCH manager-approve
+      Reject button → modal with reason input → PATCH manager-reject
+  - HR page: list of requests with status = ManagerApproved
+      Approve button → modal with comment → PATCH hr-approve
+      Reject button → modal with reason → PATCH hr-reject
+  - Role guard: hide Manager/HR pages from employees in the nav
+  - Show approval history on Leave Request detail page
+
+Day 31 — Role-Based Authorization (Backend + Frontend)
+  Backend:
+  - Add role claims (Employee, Manager, HR) to Azure AD JWT app roles
+  - Enforce on endpoints: [Authorize(Roles = "Manager")] on manager-approve/reject
+                          [Authorize(Roles = "HR")] on hr-approve/reject
+  - Employees can only act on their own requests (EmployeeId check in handler)
+
+  Frontend:
+  - Read role from JWT claims after login
+  - Role-based routing: Manager route only accessible if role = Manager
+  - Nav bar shows different links per role
+  - Disable approve/reject buttons if user is not the correct role
+  - Show 403 Forbidden page for unauthorized route access
+
+Day 32 — Polish + Capstone Submission
+  Backend:
+  - Final ZAP scan — confirm 0 FAIL
+  - Fix any remaining TODOs
+
+  Frontend:
+  - Error handling: global HTTP error interceptor → toast notifications
+  - Loading states on all API calls (spinner on buttons)
+  - Empty states: "No leave requests yet" on empty lists
+  - Responsive layout — works on mobile and desktop
+  - End-to-end smoke test: login → submit → manager approve → hr approve
+  - Deploy frontend to Azure Static Web Apps (wired to same Azure AD app registration)
+
+  Final:
+  - Write project README with architecture diagram and ADR summary
+  - Record walkthrough demo (employee submits → manager approves → HR approves)
+  - Submit

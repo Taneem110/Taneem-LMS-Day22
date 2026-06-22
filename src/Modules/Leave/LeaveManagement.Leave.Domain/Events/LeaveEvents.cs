@@ -8,25 +8,25 @@ public record LeaveSubmitted(Guid LeaveRequestId, Guid EmployeeId, DateOnly From
     public DateTime OccurredAt { get; } = DateTime.UtcNow;
 }
 
-public record ManagerApproved(Guid LeaveRequestId, Guid ManagerId, string Comment) : IDomainEvent
+public record ManagerApproved(Guid LeaveRequestId, Guid ManagerId, string Comment, Guid EmployeeId) : IDomainEvent
 {
     public Guid EventId { get; } = Guid.NewGuid();
     public DateTime OccurredAt { get; } = DateTime.UtcNow;
 }
 
-public record ManagerRejected(Guid LeaveRequestId, Guid ManagerId, string Reason) : IDomainEvent
+public record ManagerRejected(Guid LeaveRequestId, Guid ManagerId, string Reason, Guid EmployeeId) : IDomainEvent
 {
     public Guid EventId { get; } = Guid.NewGuid();
     public DateTime OccurredAt { get; } = DateTime.UtcNow;
 }
 
-public record HrApproved(Guid LeaveRequestId, Guid HrId, string Comment) : IDomainEvent
+public record HrApproved(Guid LeaveRequestId, Guid HrId, string Comment, Guid EmployeeId) : IDomainEvent
 {
     public Guid EventId { get; } = Guid.NewGuid();
     public DateTime OccurredAt { get; } = DateTime.UtcNow;
 }
 
-public record HrRejected(Guid LeaveRequestId, Guid HrId, string Reason) : IDomainEvent
+public record HrRejected(Guid LeaveRequestId, Guid HrId, string Reason, Guid EmployeeId) : IDomainEvent
 {
     public Guid EventId { get; } = Guid.NewGuid();
     public DateTime OccurredAt { get; } = DateTime.UtcNow;

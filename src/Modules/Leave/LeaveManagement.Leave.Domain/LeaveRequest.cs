@@ -70,7 +70,7 @@ public class LeaveRequest : AggregateRoot
             throw new InvalidOperationException($"Comment cannot exceed {MaxCommentLength} characters.");
 
         Status = LeaveStatus.ManagerApproved;
-        RaiseDomainEvent(new ManagerApproved(Id, managerId, comment));
+        RaiseDomainEvent(new ManagerApproved(Id, managerId, comment, EmployeeId));
     }
 
     public void RejectByManager(Guid managerId, string reason)
@@ -85,7 +85,7 @@ public class LeaveRequest : AggregateRoot
             throw new InvalidOperationException($"Reason cannot exceed {MaxCommentLength} characters.");
 
         Status = LeaveStatus.ManagerRejected;
-        RaiseDomainEvent(new ManagerRejected(Id, managerId, reason));
+        RaiseDomainEvent(new ManagerRejected(Id, managerId, reason, EmployeeId));
     }
 
     public void ApproveByHr(Guid hrId, string comment, LeaveBalance balance)
@@ -98,7 +98,7 @@ public class LeaveRequest : AggregateRoot
 
         balance.Deduct(TotalDays);
         Status = LeaveStatus.HrApproved;
-        RaiseDomainEvent(new HrApproved(Id, hrId, comment));
+        RaiseDomainEvent(new HrApproved(Id, hrId, comment, EmployeeId));
     }
 
     public void RejectByHr(Guid hrId, string reason)
@@ -113,7 +113,7 @@ public class LeaveRequest : AggregateRoot
             throw new InvalidOperationException($"Reason cannot exceed {MaxCommentLength} characters.");
 
         Status = LeaveStatus.HrRejected;
-        RaiseDomainEvent(new HrRejected(Id, hrId, reason));
+        RaiseDomainEvent(new HrRejected(Id, hrId, reason, EmployeeId));
     }
 
     public void Withdraw()
