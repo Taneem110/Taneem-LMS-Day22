@@ -7,6 +7,7 @@ https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22
 
 ## Commit Log (Day 29)
 
+02dd589 Day 29 — update output file with screenshots
 18e16be Day 29 — add output file with happy path proof and commit log
 4f77672 Day 29 — Authorization rules: Employee role enforcement, active-type check, self-approval guard
 938105e Day 29 — Integration tests, IClock, role-based auth, Static Web App infra
@@ -21,14 +22,14 @@ API: https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io
 GET /api/v1/leaves/{id}/balance (no Authorization header)
 → 401 Unauthorized
 
-Screenshot: screenshots/day29SS/no-token-401.png
+Screenshot: https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/blob/main/screenshots/day29SS/no-token-401.png
 
 ── Step 2: Seed balance for employee ────────────────────────────────────
 
 POST /api/seed?employeeId=e62f14f1-89bf-4b1c-b9da-b112de547b90
 → 200 "Seeded for e62f14f1-89bf-4b1c-b9da-b112de547b90"
 
-Screenshot: screenshots/day29SS/seed.png
+Screenshot: https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/blob/main/screenshots/day29SS/seed.png
 
 ── Step 3: Check balance → 200 ──────────────────────────────────────────
 
@@ -36,7 +37,7 @@ GET /api/v1/leaves/e62f14f1-.../balance
 Authorization: Bearer <token>
 → 200 [{"leaveType":"Annual","availableDays":20},{"leaveType":"Sick","availableDays":10}]
 
-Screenshot: screenshots/day29SS/balance.png
+Screenshot: https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/blob/main/screenshots/day29SS/balance.png
 
 ── Step 4: Submit leave → 200 ───────────────────────────────────────────
 
@@ -47,4 +48,4 @@ Body: {"leaveType":"Annual","fromDate":"2026-07-07","toDate":"2026-07-10"}
 
 Leave submitted successfully against real Azure SQL database.
 
-Screenshot: screenshots/day29SS/submit-leave.png
+Screenshot: https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/blob/main/screenshots/day29SS/submit-leave.png
