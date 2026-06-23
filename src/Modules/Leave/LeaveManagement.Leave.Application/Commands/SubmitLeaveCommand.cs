@@ -6,7 +6,7 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record SubmitLeaveCommand(Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate);
 
-public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox)
+public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox, IClock clock)
 {
     public async Task<Guid> HandleAsync(SubmitLeaveCommand command, CancellationToken ct = default)
     {
@@ -18,7 +18,7 @@ public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outb
         if (await repository.HasOverlappingLeaveAsync(command.EmployeeId, command.FromDate, command.ToDate, ct))
             throw new InvalidOperationException("This leave request overlaps with an existing request.");
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = clock.Today();
 
         var leaveRequest = LeaveRequest.Submit(
             command.EmployeeId,

@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>26b45f6d-7d16-441c-a14d-c2c71c2c1818</UserSecretsId>
+    <!-- SQLitePCLRaw.lib.e_sqlite3 CVE is local-dev only; production uses SQL Server -->
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

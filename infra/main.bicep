@@ -112,8 +112,19 @@ module keyVault './modules/keyVault.bicep' = {
   }
 }
 
+// ── Static Web App (Angular frontend) ────────────────────────────────────────
+module staticWebApp './modules/staticWebApp.bicep' = {
+  name: 'swa-deploy'
+  params: {
+    location: location
+    resourcePrefix: resourcePrefix
+    apiUrl: api.outputs.appUrl
+  }
+}
+
 // ── Outputs ───────────────────────────────────────────────────────────────────
 output apiUrl string = api.outputs.appUrl
+output swaUrl string = staticWebApp.outputs.swaUrl
 output sqlServerName string = sql.outputs.serverName
 output registryLoginServer string = acr.outputs.loginServer
 output keyVaultName string = keyVault.outputs.keyVaultName

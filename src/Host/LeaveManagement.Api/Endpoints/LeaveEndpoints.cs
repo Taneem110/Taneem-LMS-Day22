@@ -2,6 +2,7 @@ using LeaveManagement.Leave.Domain;
 using Microsoft.AspNetCore.Mvc;
 using LeaveManagement.Leave.Application.Commands;
 using LeaveManagement.Leave.Application.Queries;
+using Microsoft.Identity.Web;
 
 namespace LeaveManagement.Api.Endpoints;
 
@@ -11,15 +12,22 @@ public static class LeaveEndpoints
     {
         var g = app.MapGroup("/api/v1/leaves").WithTags("Leave").RequireAuthorization();
 
-        g.MapPost("/", async ([FromBody] SubmitLeaveRequest req, [FromServices] SubmitLeaveCommandHandler handler) =>
+        // ── Employee endpoints ────────────────────────────────────────────────
+
+        g.MapPost("/", async (HttpContext ctx, [FromBody] SubmitLeaveRequest req, [FromServices] SubmitLeaveCommandHandler handler) =>
         {
+            var employeeId = CallerObjectId(ctx);
+            if (employeeId is null) return Results.Unauthorized();
+
             var id = await handler.HandleAsync(new SubmitLeaveCommand(
-                req.EmployeeId, req.LeaveType, req.FromDate, req.ToDate));
+                employeeId.Value, req.LeaveType, req.FromDate, req.ToDate));
             return Results.Ok(id);
         });
 
-        g.MapGet("/{employeeId:guid}", async (Guid employeeId, [FromQuery] string? status, [FromServices] GetLeaveRequestsQueryHandler handler) =>
+        g.MapGet("/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, [FromQuery] string? status, [FromServices] GetLeaveRequestsQueryHandler handler) =>
         {
+            if (!CanAccessEmployee(ctx, employeeId)) return Results.Forbid();
+
             LeaveStatus? parsedStatus = null;
             if (status is not null)
             {
@@ -37,63 +45,104 @@ public static class LeaveEndpoints
             return Results.Ok(result);
         });
 
-
         g.MapGet("/{id:guid}/detail", async (Guid id, [FromServices] GetLeaveRequestByIdQueryHandler handler) =>
         {
             var result = await handler.HandleAsync(new GetLeaveRequestByIdQuery(id));
             return result is null ? Results.NotFound() : Results.Ok(result);
         });
 
-        g.MapGet("/{employeeId:guid}/balance", async (Guid employeeId, [FromServices] GetLeaveBalancesQueryHandler handler) =>
+        g.MapGet("/{employeeId:guid}/balance", async (Guid employeeId, HttpContext ctx, [FromServices] GetLeaveBalancesQueryHandler handler) =>
         {
+            if (!CanAccessEmployee(ctx, employeeId)) return Results.Forbid();
+
             var result = await handler.HandleAsync(new GetLeaveBalancesQuery(employeeId));
             return Results.Ok(result);
         });
 
-
-        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, [FromBody] ManagerApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/withdraw", async (Guid id, HttpContext ctx, [FromServices] WithdrawLeaveCommandHandler handler, [FromServices] GetLeaveRequestByIdQueryHandler query) =>
         {
-            await handler.HandleAsync(new ApproveByManagerCommand(id, req.ManagerId, req.Comment));
-            return Results.NoContent();
-        });
+            var callerId = CallerObjectId(ctx);
+            if (callerId is null) return Results.Unauthorized();
 
-        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, [FromBody] ManagerRejectRequest req, [FromServices] RejectByManagerCommandHandler handler) =>
-        {
-            await handler.HandleAsync(new RejectByManagerCommand(id, req.ManagerId, req.Reason));
-            return Results.NoContent();
-        });
+            var leave = await query.HandleAsync(new GetLeaveRequestByIdQuery(id));
+            if (leave is null) return Results.NotFound();
+            if (leave.EmployeeId != callerId) return Results.Forbid();
 
-        g.MapPatch("/{id:guid}/hr-approve", async (Guid id, [FromBody] HrApproveRequest req, [FromServices] ApproveByHrCommandHandler handler) =>
-        {
-            await handler.HandleAsync(new ApproveByHrCommand(id, req.HrId, req.Comment));
-            return Results.NoContent();
-        });
-
-        g.MapPatch("/{id:guid}/hr-reject", async (Guid id, [FromBody] HrRejectRequest req, [FromServices] RejectByHrCommandHandler handler) =>
-        {
-            await handler.HandleAsync(new RejectByHrCommand(id, req.HrId, req.Reason));
-            return Results.NoContent();
-        });
-
-        g.MapPatch("/{id:guid}/withdraw", async (Guid id, [FromServices] WithdrawLeaveCommandHandler handler) =>
-        {
             await handler.HandleAsync(new WithdrawLeaveCommand(id));
             return Results.NoContent();
         });
 
-        g.MapPatch("/{id:guid}/cancel", async (Guid id, [FromBody] CancelRequest req, [FromServices] CancelLeaveCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/cancel", async (Guid id, HttpContext ctx, [FromBody] CancelRequest req, [FromServices] CancelLeaveCommandHandler handler, [FromServices] GetLeaveRequestByIdQueryHandler query) =>
         {
+            var callerId = CallerObjectId(ctx);
+            if (callerId is null) return Results.Unauthorized();
+
+            var leave = await query.HandleAsync(new GetLeaveRequestByIdQuery(id));
+            if (leave is null) return Results.NotFound();
+            if (leave.EmployeeId != callerId) return Results.Forbid();
+
             await handler.HandleAsync(new CancelLeaveCommand(id, req.CancelledOn));
             return Results.NoContent();
         });
+
+        // ── Manager endpoints ─────────────────────────────────────────────────
+
+        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, HttpContext ctx, [FromBody] ApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler) =>
+        {
+            var managerId = CallerObjectId(ctx);
+            if (managerId is null) return Results.Unauthorized();
+
+            await handler.HandleAsync(new ApproveByManagerCommand(id, managerId.Value, req.Comment));
+            return Results.NoContent();
+        }).RequireAuthorization("ManagerOnly");
+
+        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, HttpContext ctx, [FromBody] RejectRequest req, [FromServices] RejectByManagerCommandHandler handler) =>
+        {
+            var managerId = CallerObjectId(ctx);
+            if (managerId is null) return Results.Unauthorized();
+
+            await handler.HandleAsync(new RejectByManagerCommand(id, managerId.Value, req.Reason));
+            return Results.NoContent();
+        }).RequireAuthorization("ManagerOnly");
+
+        // ── HR endpoints ──────────────────────────────────────────────────────
+
+        g.MapPatch("/{id:guid}/hr-approve", async (Guid id, HttpContext ctx, [FromBody] ApproveRequest req, [FromServices] ApproveByHrCommandHandler handler) =>
+        {
+            var hrId = CallerObjectId(ctx);
+            if (hrId is null) return Results.Unauthorized();
+
+            await handler.HandleAsync(new ApproveByHrCommand(id, hrId.Value, req.Comment));
+            return Results.NoContent();
+        }).RequireAuthorization("HrOnly");
+
+        g.MapPatch("/{id:guid}/hr-reject", async (Guid id, HttpContext ctx, [FromBody] RejectRequest req, [FromServices] RejectByHrCommandHandler handler) =>
+        {
+            var hrId = CallerObjectId(ctx);
+            if (hrId is null) return Results.Unauthorized();
+
+            await handler.HandleAsync(new RejectByHrCommand(id, hrId.Value, req.Reason));
+            return Results.NoContent();
+        }).RequireAuthorization("HrOnly");
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private static Guid? CallerObjectId(HttpContext ctx)
+    {
+        var oid = ctx.User.GetObjectId();
+        return Guid.TryParse(oid, out var id) ? id : null;
+    }
+
+    private static bool CanAccessEmployee(HttpContext ctx, Guid employeeId)
+    {
+        var callerId = CallerObjectId(ctx);
+        if (callerId == employeeId) return true;
+        return ctx.User.IsInRole("Manager") || ctx.User.IsInRole("HR");
     }
 }
 
-public record ManagerApproveRequest(Guid ManagerId, string Comment);
-public record HrApproveRequest(Guid HrId, string Comment);
-public record ManagerRejectRequest(Guid ManagerId, string Reason);
-public record HrRejectRequest(Guid HrId, string Reason);
-public record SubmitLeaveRequest(Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate);
+public record ApproveRequest(string Comment);
+public record RejectRequest(string Reason);
+public record SubmitLeaveRequest(LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate);
 public record CancelRequest(DateOnly CancelledOn);
-
-

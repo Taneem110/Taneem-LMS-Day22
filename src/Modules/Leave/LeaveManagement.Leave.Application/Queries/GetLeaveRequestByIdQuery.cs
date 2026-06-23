@@ -1,5 +1,4 @@
 using LeaveManagement.Leave.Application.Interfaces;
-using LeaveManagement.Leave.Domain;
 
 namespace LeaveManagement.Leave.Application.Queries;
 
@@ -16,6 +15,7 @@ public class GetLeaveRequestByIdQueryHandler(ILeaveRepository repository)
 
         return new LeaveRequestSummary(
             request.Id,
+            request.EmployeeId,
             request.LeaveType,
             request.FromDate,
             request.ToDate,

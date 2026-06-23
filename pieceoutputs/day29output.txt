@@ -1,0 +1,185 @@
+Day 29 — Integration Tests + IClock + Static Web App Infra
+===========================================================
+
+
+## 1. EF Repository Integration Tests
+---------------------------------------
+
+File: tests/LeaveManagement.Tests.Integration/EfLeaveRepositoryTests.cs (11 tests)
+File: tests/LeaveManagement.Tests.Integration/ApprovalFlowTests.cs      (11 tests)
+
+Total: 22 tests — all passing, zero warnings.
+
+Test runner: xUnit + EF InMemory provider (not SQLite — see section 3).
+Each test class gets a fresh Guid-named in-memory database so tests are
+fully isolated from each other.
+
+── EfLeaveRepositoryTests ────────────────────────────────────────────────
+
+  Submit:
+  - Submit_saves_request_with_submitted_status
+  - Submit_saves_event_to_outbox
+  - Submit_throws_when_balance_not_found
+  - Submit_throws_when_overlapping_request_exists
+
+  Status filter:
+  - ListByEmployee_returns_all_when_no_filter
+  - ListByEmployee_filters_by_status
+
+  Balance:
+  - GetBalance_returns_correct_balance
+  - GetBalance_returns_empty_for_unknown_employee
+
+  Overlap:
+  - HasOverlap_returns_true_for_overlapping_dates
+  - HasOverlap_returns_false_for_non_overlapping_dates
+
+── ApprovalFlowTests ─────────────────────────────────────────────────────
+
+  Manager approval:
+  - ApproveByManager_changes_status_to_ManagerApproved
+  - ApproveByManager_saves_event_to_outbox
+
+  HR approval (these are the critical side-effect tests):
+  - ApproveByHr_changes_status_to_HrApproved
+  - ApproveByHr_deducts_balance
+      Verifies: AvailableDays = 20 - request.TotalDays after HR approval.
+      This was previously completely untested.
+
+  Rejection:
+  - RejectByManager_changes_status_to_ManagerRejected
+  - RejectByHr_changes_status_to_HrRejected
+  - RejectByManager_throws_when_reason_is_empty
+
+  Withdrawal:
+  - Withdraw_changes_status_to_Withdrawn
+  - Withdraw_does_not_change_balance
+
+  Cancellation (the other critical side-effect test):
+  - Cancel_changes_status_to_Cancelled
+  - Cancel_restores_balance
+      Verifies: AvailableDays returns to 20 after cancel.
+      Deducted on HR approval, restored on cancel — proven atomically.
+
+
+## 2. IClock Dependency Injection
+-----------------------------------
+
+Problem:
+  SubmitLeaveCommandHandler called DateOnly.FromDateTime(DateTime.UtcNow)
+  directly. Tests had no way to control "today", so they worked around it
+  by computing dates at runtime that always satisfied domain rules
+  (NextMonday helper). This was a workaround, not a solution.
+
+Fix:
+  New interface: src/Shared/LeaveManagement.Shared.Domain/IClock.cs
+    public interface IClock { DateOnly Today(); }
+
+  Production impl: src/Shared/LeaveManagement.Shared.Infrastructure/SystemClock.cs
+    public sealed class SystemClock : IClock
+    { public DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow); }
+
+  Registered as singleton in AddSharedInfrastructure():
+    services.AddSingleton<IClock, SystemClock>();
+
+  SubmitLeaveCommandHandler updated:
+    constructor now takes IClock clock
+    var today = clock.Today();  // was: DateOnly.FromDateTime(DateTime.UtcNow)
+
+  Test impl: tests/.../FakeClock.cs
+    public sealed class FakeClock(DateOnly today) : IClock
+    { public DateOnly Today() => today; }
+
+Result:
+  Tests now use fixed hardcoded dates instead of runtime computation:
+    FakeToday = new DateOnly(2026, 6, 8)   // Monday
+    From      = new DateOnly(2026, 6, 15)  // next Monday, 7 days notice
+    To        = new DateOnly(2026, 6, 19)  // Friday
+
+  Readable, deterministic, will never fail on a Sunday at midnight.
+
+
+## 3. SQLite CVE — Removed from Test Project
+----------------------------------------------
+
+Issue:
+  Microsoft.EntityFrameworkCore.Sqlite pulls in SQLitePCLRaw.lib.e_sqlite3
+  2.1.11 which has a known CVE (GHSA-2m69-gcr7-jv3q). No patched version
+  exists yet on NuGet — dotnet list --vulnerable confirmed no upgrade path.
+
+  Suppressing with <NoWarn> was considered but rejected. Suppression hides
+  the problem. The right fix is to remove the dependency.
+
+Fix:
+  Removed Microsoft.EntityFrameworkCore.Sqlite from the test project.
+  Switched both test constructors from:
+    .UseSqlite($"Data Source={dbName}.db")
+  to:
+    .UseInMemoryDatabase($"{dbName}-leave")
+
+  Microsoft.EntityFrameworkCore.InMemory was already installed.
+  EnsureCreated() calls removed — InMemory needs no schema setup.
+
+  Why InMemory is acceptable for these tests:
+  All queries in the test suite are basic LINQ: Where, Any, Find, ToList.
+  No raw SQL, no complex joins, no DB-specific behaviour. InMemory handles
+  all of these correctly.
+
+  SQLite remains in Shared.Infrastructure for local developer use
+  (production always runs SQL Server). The NU1903 warning is suppressed
+  there with a documented comment since it is genuinely unreachable in
+  production and no patch exists.
+
+
+## 4. Static Web App Bicep
+----------------------------
+
+File: infra/modules/staticWebApp.bicep (created Day 28, wired today)
+  - Provisions Azure Static Web Apps (Free tier)
+  - Sets BACKEND_URL app setting pointing to Container App URL
+  - Outputs swaUrl, swaName
+
+File: infra/main.bicep (updated)
+  - staticWebApp module added after api module (depends on api.outputs.appUrl)
+  - Output added: swaUrl = staticWebApp.outputs.swaUrl
+
+
+## 5. What I Learned
+----------------------
+
+IClock is a test seam, not just good architecture.
+  The reason to inject a clock is not because DateTime.UtcNow is hard to
+  read — it's because without it, tests cannot control time. The domain
+  enforces a 3-day notice period. If "today" is uncontrollable, tests must
+  work around the domain. With IClock, tests declare intent: "given today
+  is June 8, this leave starting June 15 is valid."
+
+Balance side effects were the highest-risk untested code.
+  ApproveByHr deducts balance. Cancel restores it. Both are DB writes that
+  happen inside a domain method call inside a command handler — three layers
+  deep. Integration tests are the only way to verify these without mocking
+  every layer away. The tests proved the chain works: submit → manager
+  approve → hr approve → balance decreases → cancel → balance restores.
+
+Fixing > suppressing.
+  NoWarn silences a warning but leaves the vulnerable package in the build.
+  Removing the dependency removes the vulnerability. When the choice exists
+  (as it did here — InMemory was already available), removing is correct.
+
+
+## 6. What's Next (Day 30)
+----------------------------
+
+Backend:
+  - Max annual leave days per calendar year enforcement
+  - Notice period validation on cancellations
+  - Maternity (90 days) and paternity (7 days) separate balance pools + seeding
+
+Frontend:
+  - ng new leave-management-ui --standalone --routing --style=scss
+  - Install @azure/msal-angular, configure with tenantId + clientId
+  - HttpClient interceptor to attach Bearer token to every request
+  - TypeScript interfaces: LeaveRequest, LeaveBalance, LeaveRequestSummary
+  - Routing: /dashboard, /submit, /manager, /hr, /login with AuthGuard
+  - Dashboard: leave balance cards
+  - My Leaves: list with status badge

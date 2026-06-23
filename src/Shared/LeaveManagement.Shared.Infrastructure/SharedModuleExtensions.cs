@@ -28,6 +28,7 @@ public static class SharedModuleExtensions
         else if (!string.IsNullOrEmpty(serviceBusNamespace))
             services.AddSingleton(new ServiceBusClient(serviceBusNamespace, new ManagedIdentityCredential(ManagedIdentityId.SystemAssigned)));
 
+        services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IOutbox, EfOutbox>();
         services.AddHostedService<OutboxRelay>();
 
