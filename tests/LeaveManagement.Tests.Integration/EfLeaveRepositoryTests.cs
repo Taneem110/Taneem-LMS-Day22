@@ -53,11 +53,11 @@ public class EfLeaveRepositoryTests : IDisposable
         await _leaveDb.SaveChangesAsync();
     }
 
-    private async Task<Guid> SubmitAsync(DateOnly? from = null, DateOnly? to = null)
+    private async Task<Guid> SubmitAsync(DateOnly? from = null, DateOnly? to = null, LeaveType type = LeaveType.Annual)
     {
         var handler = new SubmitLeaveCommandHandler(_repository, _outbox, new FakeClock(FakeToday));
         return await handler.HandleAsync(
-            new SubmitLeaveCommand(EmployeeId, LeaveType.Annual, from ?? From, to ?? To));
+            new SubmitLeaveCommand(EmployeeId, type, from ?? From, to ?? To));
     }
 
     // ── Submit ────────────────────────────────────────────────────────────────
@@ -99,10 +99,25 @@ public class EfLeaveRepositoryTests : IDisposable
     [Fact]
     public async Task Submit_throws_when_overlapping_request_exists()
     {
-        await SeedBalanceAsync(days: 40);
-        await SubmitAsync();
+        // Sick leave on same dates as an existing Annual leave — blocked by overlap check
+        await SeedBalanceAsync(LeaveType.Annual, 20);
+        await SeedBalanceAsync(LeaveType.Sick, 10);
+        await SubmitAsync(From, To, LeaveType.Annual);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => SubmitAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => SubmitAsync(From, To, LeaveType.Sick));
+    }
+
+    [Fact]
+    public async Task Submit_throws_when_active_request_exists_for_same_type()
+    {
+        await SeedBalanceAsync(days: 40);
+        await SubmitAsync(From, To);
+
+        // Non-overlapping dates but same type — blocked by active-type check
+        var nextMonth = new DateOnly(2026, 7, 7); // Tuesday, 29+ days notice
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => SubmitAsync(nextMonth, nextMonth.AddDays(3)));
     }
 
     // ── Status filter ─────────────────────────────────────────────────────────
@@ -110,9 +125,11 @@ public class EfLeaveRepositoryTests : IDisposable
     [Fact]
     public async Task ListByEmployee_returns_all_when_no_filter()
     {
-        await SeedBalanceAsync(days: 40);
-        await SubmitAsync(From, From.AddDays(2));
-        await SubmitAsync(From.AddDays(7), From.AddDays(9));
+        // Use different types so active-type rule doesn't block the second submit
+        await SeedBalanceAsync(LeaveType.Annual, 20);
+        await SeedBalanceAsync(LeaveType.Sick, 10);
+        await SubmitAsync(From, From.AddDays(2), LeaveType.Annual);
+        await SubmitAsync(From.AddDays(7), From.AddDays(9), LeaveType.Sick);
 
         var handler = new GetLeaveRequestsQueryHandler(_repository);
         var results = await handler.HandleAsync(new GetLeaveRequestsQuery(EmployeeId));

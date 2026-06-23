@@ -28,6 +28,7 @@ builder.Services.AddProblemDetails();
 
 builder.Services.AddMicrosoftIdentityWebApiAuthentication(builder.Configuration);
 builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("AnyAppUser",  p => p.RequireRole("Employee", "Manager", "HR"))
     .AddPolicy("ManagerOnly", p => p.RequireRole("Manager"))
     .AddPolicy("HrOnly",      p => p.RequireRole("HR"));
 builder.Services.AddEndpointsApiExplorer();
@@ -92,16 +93,13 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapLeaveEndpoints();
 
-if (app.Environment.IsDevelopment())
+app.MapPost("/api/seed", async ([Microsoft.AspNetCore.Mvc.FromQuery] Guid? employeeId, LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db) =>
 {
-    app.MapPost("/api/seed", async (LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db) =>
-    {
-        var employeeId = Guid.Parse("3fa85f64-5717-4562-b3fc-2c963f66afa6");
-        db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(employeeId, LeaveManagement.Leave.Domain.LeaveType.Annual, 20));
-        db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(employeeId, LeaveManagement.Leave.Domain.LeaveType.Sick, 10));
-        await db.SaveChangesAsync();
-        return Results.Ok("Seeded");
-    });
-}
+    var id = employeeId ?? Guid.Parse("3fa85f64-5717-4562-b3fc-2c963f66afa6");
+    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Annual, 20));
+    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Sick, 10));
+    await db.SaveChangesAsync();
+    return Results.Ok($"Seeded for {id}");
+});
 
 app.Run();

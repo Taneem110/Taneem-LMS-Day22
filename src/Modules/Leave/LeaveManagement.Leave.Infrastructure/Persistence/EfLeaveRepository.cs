@@ -26,6 +26,13 @@ public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
             && r.FromDate <= toDate
             && fromDate <= r.ToDate, ct);
 
+    public async Task<bool> HasActiveLeaveOfTypeAsync(Guid employeeId, LeaveType leaveType, CancellationToken ct = default)
+        => await db.LeaveRequests.AnyAsync(r =>
+            r.EmployeeId == employeeId &&
+            r.LeaveType == leaveType &&
+            (r.Status == LeaveStatus.Submitted || r.Status == LeaveStatus.ManagerApproved || r.Status == LeaveStatus.HrApproved),
+            ct);
+
     public async  Task SaveChangesAsync(CancellationToken ct = default)
         => await db.SaveChangesAsync(ct);
 

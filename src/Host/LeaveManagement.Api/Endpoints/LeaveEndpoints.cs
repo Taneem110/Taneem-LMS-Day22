@@ -10,7 +10,7 @@ public static class LeaveEndpoints
 {
     public static void MapLeaveEndpoints(this WebApplication app)
     {
-        var g = app.MapGroup("/api/v1/leaves").WithTags("Leave").RequireAuthorization();
+        var g = app.MapGroup("/api/v1/leaves").WithTags("Leave").RequireAuthorization("AnyAppUser");
 
         // ── Employee endpoints ────────────────────────────────────────────────
 
@@ -87,19 +87,31 @@ public static class LeaveEndpoints
 
         // ── Manager endpoints ─────────────────────────────────────────────────
 
-        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, HttpContext ctx, [FromBody] ApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, HttpContext ctx, [FromBody] ApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler, [FromServices] GetLeaveRequestByIdQueryHandler query) =>
         {
             var managerId = CallerObjectId(ctx);
             if (managerId is null) return Results.Unauthorized();
+
+            var leave = await query.HandleAsync(new GetLeaveRequestByIdQuery(id));
+            if (leave is null) return Results.NotFound();
+            if (leave.EmployeeId == managerId) return Results.Problem(
+                detail: "A manager cannot approve their own leave request.",
+                statusCode: 403, title: "Forbidden");
 
             await handler.HandleAsync(new ApproveByManagerCommand(id, managerId.Value, req.Comment));
             return Results.NoContent();
         }).RequireAuthorization("ManagerOnly");
 
-        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, HttpContext ctx, [FromBody] RejectRequest req, [FromServices] RejectByManagerCommandHandler handler) =>
+        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, HttpContext ctx, [FromBody] RejectRequest req, [FromServices] RejectByManagerCommandHandler handler, [FromServices] GetLeaveRequestByIdQueryHandler query) =>
         {
             var managerId = CallerObjectId(ctx);
             if (managerId is null) return Results.Unauthorized();
+
+            var leave = await query.HandleAsync(new GetLeaveRequestByIdQuery(id));
+            if (leave is null) return Results.NotFound();
+            if (leave.EmployeeId == managerId) return Results.Problem(
+                detail: "A manager cannot reject their own leave request.",
+                statusCode: 403, title: "Forbidden");
 
             await handler.HandleAsync(new RejectByManagerCommand(id, managerId.Value, req.Reason));
             return Results.NoContent();
