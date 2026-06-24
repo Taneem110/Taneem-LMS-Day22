@@ -1,4 +1,4 @@
-using LeaveManagement.Shared.Domain;
+using LeaveManagement.Notifications.Application.Interfaces;
 using LeaveManagement.Notifications.Domain;
 using LeaveManagement.Notifications.Infrastructure.Persistence;
 using Microsoft.Extensions.Logging;

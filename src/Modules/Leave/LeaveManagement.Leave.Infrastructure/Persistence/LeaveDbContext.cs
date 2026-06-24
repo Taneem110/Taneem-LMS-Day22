@@ -21,6 +21,8 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
             e.Property(x => x.ToDate).IsRequired();
             e.Ignore(x => x.TotalDays);
             e.Ignore(x => x.DomainEvents);
+            e.HasIndex(x => x.EmployeeId);
+            e.HasIndex(x => x.Status);
         });
 
         modelBuilder.Entity<LeaveBalance>(e =>

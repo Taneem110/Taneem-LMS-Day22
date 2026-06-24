@@ -1,5 +1,5 @@
 using Azure.Messaging.ServiceBus;
-using LeaveManagement.Shared.Domain;
+using LeaveManagement.Notifications.Application.Interfaces;
 using LeaveManagement.Notifications.Infrastructure.Persistence;
 using LeaveManagement.Notifications.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;

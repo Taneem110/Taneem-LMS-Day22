@@ -40,25 +40,16 @@ builder.Services.AddSwaggerGen(options =>
     var clientId  = builder.Configuration["AzureAd:ClientId"];
     var authority = $"https://login.microsoftonline.com/{tenantId}/oauth2/v2.0";
 
-    options.AddSecurityDefinition("oauth2", new OpenApiSecurityScheme
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Type  = SecuritySchemeType.OAuth2,
-        Flows = new OpenApiOAuthFlows
-        {
-            AuthorizationCode = new OpenApiOAuthFlow
-            {
-                AuthorizationUrl = new Uri($"{authority}/authorize"),
-                TokenUrl         = new Uri($"{authority}/token"),
-                Scopes           = new Dictionary<string, string>
-                {
-                    { $"api://{clientId}/.default", "Access Leave Management API" }
-                }
-            }
-        }
+        Type        = SecuritySchemeType.Http,
+        Scheme      = "bearer",
+        BearerFormat = "JWT",
+        Description = "Paste your Bearer token from: az account get-access-token --resource api://b06dc813-a1b9-4b52-b318-b409cb27dc3f"
     });
     options.AddSecurityRequirement(_ => new OpenApiSecurityRequirement
     {
-        { new OpenApiSecuritySchemeReference("oauth2"), new List<string> { $"api://{clientId}/.default" } }
+        { new OpenApiSecuritySchemeReference("Bearer"), new List<string>() }
     });
 });
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -98,6 +89,9 @@ app.MapPost("/api/seed", async ([Microsoft.AspNetCore.Mvc.FromQuery] Guid? emplo
     var id = employeeId ?? Guid.Parse("3fa85f64-5717-4562-b3fc-2c963f66afa6");
     db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Annual, 20));
     db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Sick, 10));
+    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Casual, 10));
+    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Maternity, 90));
+    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Paternity, 7));
     await db.SaveChangesAsync();
     return Results.Ok($"Seeded for {id}");
 });

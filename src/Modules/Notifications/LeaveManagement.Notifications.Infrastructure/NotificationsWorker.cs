@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using LeaveManagement.Notifications.Infrastructure.Persistence;
-using LeaveManagement.Shared.Domain;
+using LeaveManagement.Notifications.Application.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

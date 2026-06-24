@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
+using LeaveManagement.Approval.Application.Interfaces;
 using LeaveManagement.Approval.Infrastructure.Persistence;
-using LeaveManagement.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

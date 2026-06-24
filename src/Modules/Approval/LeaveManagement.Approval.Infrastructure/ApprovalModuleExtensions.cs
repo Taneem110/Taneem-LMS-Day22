@@ -1,7 +1,6 @@
 using LeaveManagement.Approval.Application.EventHandlers;
 using LeaveManagement.Approval.Application.Interfaces;
 using LeaveManagement.Approval.Infrastructure.Persistence;
-using LeaveManagement.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

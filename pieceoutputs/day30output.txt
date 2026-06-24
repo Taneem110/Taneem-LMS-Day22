@@ -1,0 +1,64 @@
+Day 30 — Exercise Submission
+
+════════════════════════════════════════════════════════════
+PR URL
+════════════════════════════════════════════════════════════
+(to be added after push)
+
+════════════════════════════════════════════════════════════
+What Was Implemented (Feature Completeness)
+════════════════════════════════════════════════════════════
+
+1. Leave type-specific business rules (LeaveRequest.cs)
+   - Sick, Casual, Maternity, Paternity: no advance notice required
+   - Maternity, Paternity: use calendar days (not working days), weekend start/end allowed, 30-day cap skipped
+   - Casual: max 3 calendar days per request
+   - Unpaid: no balance row needed, no deduction on approval or cancellation
+   - TotalDays property returns calendar days for Maternity/Paternity
+
+2. Null balance handling for Unpaid leave
+   - SubmitLeaveCommand: skips balance-not-found error for Unpaid
+   - ApproveByHrCommand: skips balance deduction for Unpaid
+   - CancelLeaveCommand: skips balance restoration for Unpaid
+
+3. Database indexes
+   - LeaveRequests.EmployeeId — list/filter queries
+   - LeaveRequests.Status — status filter queries
+   - infra_outbox.ProcessedAt — OutboxRelay polls this every 10s
+
+4. Seed updated
+   - Added Casual (10 days), Maternity (90 days), Paternity (7 days) balance rows
+
+5. IApprovalRecorder moved
+   - Was: Shared.Domain/IDomainEvent.cs (wrong file, wrong module)
+   - Now: Approval.Application/Interfaces/IApprovalRecorder.cs
+
+6. INotificationService moved
+   - Was: Shared.Domain/INotificationService.cs
+   - Now: Notifications.Application/Interfaces/INotificationService.cs
+
+7. Dead code deleted
+   - LeaveSubmittedNotificationHandler.cs (unused — NotificationsWorker handles all events)
+   - HrApprovedNotificationHandler.cs (same reason)
+   - All 11 Class1.cs placeholder files
+   - UnitTest1.cs (both unit and integration test projects)
+   - LeaveManagement.Api.http (pointed to /weatherforecast — default scaffold)
+
+8. Tests added (7 new unit tests)
+   - Sick leave: no notice period required
+   - Casual leave: max 3 days enforced
+   - Casual leave: within 3 days succeeds
+   - Maternity: uses calendar days for TotalDays
+   - Maternity: no notice required
+   - Paternity: uses calendar days
+   - Unpaid: null balance allowed
+
+════════════════════════════════════════════════════════════
+Review Thread
+════════════════════════════════════════════════════════════
+(to be added after PR review comments)
+
+════════════════════════════════════════════════════════════
+What I Changed vs What I Defended
+════════════════════════════════════════════════════════════
+(to be added after responding to review comments)

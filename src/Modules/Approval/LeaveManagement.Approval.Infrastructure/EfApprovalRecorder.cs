@@ -1,6 +1,6 @@
 using LeaveManagement.Approval.Application.EventHandlers;
+using LeaveManagement.Approval.Application.Interfaces;
 using LeaveManagement.Approval.Domain;
-using LeaveManagement.Shared.Domain;
 
 namespace LeaveManagement.Approval.Infrastructure;
 
