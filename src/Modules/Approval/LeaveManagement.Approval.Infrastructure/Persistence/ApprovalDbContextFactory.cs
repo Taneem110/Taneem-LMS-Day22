@@ -7,9 +7,11 @@ public class ApprovalDbContextFactory : IDesignTimeDbContextFactory<ApprovalDbCo
 {
     public ApprovalDbContext CreateDbContext(string[] args)
     {
-        var options = new DbContextOptionsBuilder<ApprovalDbContext>()
-            .UseSqlServer("Server=.;Database=LeaveManagement;Trusted_Connection=True;")
-            .Options;
-        return new ApprovalDbContext(options);
+        var cs = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
+                 ?? "Data Source=lms-dev.db";
+        var builder = new DbContextOptionsBuilder<ApprovalDbContext>();
+        if (cs.StartsWith("Data Source=")) builder.UseSqlite(cs);
+        else builder.UseSqlServer(cs);
+        return new ApprovalDbContext(builder.Options);
     }
 }

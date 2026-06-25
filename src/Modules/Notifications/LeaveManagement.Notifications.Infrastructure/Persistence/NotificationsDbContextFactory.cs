@@ -7,9 +7,11 @@ public class NotificationsDbContextFactory : IDesignTimeDbContextFactory<Notific
 {
     public NotificationsDbContext CreateDbContext(string[] args)
     {
-        var options = new DbContextOptionsBuilder<NotificationsDbContext>()
-            .UseSqlServer("Server=.;Database=LeaveManagement;Trusted_Connection=True;")
-            .Options;
-        return new NotificationsDbContext(options);
+        var cs = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
+                 ?? "Data Source=lms-dev.db";
+        var builder = new DbContextOptionsBuilder<NotificationsDbContext>();
+        if (cs.StartsWith("Data Source=")) builder.UseSqlite(cs);
+        else builder.UseSqlServer(cs);
+        return new NotificationsDbContext(builder.Options);
     }
 }

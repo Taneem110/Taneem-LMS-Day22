@@ -24,7 +24,11 @@ public static class ApprovalModuleExtensions
         services.AddScoped<ManagerApprovedHandler>();
         services.AddScoped<HrApprovedHandler>();
         services.AddScoped<IApprovalRecorder, EfApprovalRecorder>();
-        services.AddHostedService<ApprovalSubscriberWorker>();
+
+        var hasBus = !string.IsNullOrEmpty(configuration.GetConnectionString("ServiceBus"))
+                  || !string.IsNullOrEmpty(configuration["ServiceBus:Namespace"]);
+        if (hasBus)
+            services.AddHostedService<ApprovalSubscriberWorker>();
 
         return services;
     }

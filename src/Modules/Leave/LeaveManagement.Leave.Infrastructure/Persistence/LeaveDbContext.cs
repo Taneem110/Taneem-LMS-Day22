@@ -15,8 +15,8 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
             e.ToTable("LeaveRequests");
             e.HasKey(x => x.Id);
             e.Property(x => x.EmployeeId).IsRequired();
-            e.Property(x => x.LeaveType).HasConversion<string>().IsRequired();
-            e.Property(x => x.Status).HasConversion<string>().IsRequired();
+            e.Property(x => x.LeaveType).HasConversion<string>().HasMaxLength(50).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
             e.Property(x => x.FromDate).IsRequired();
             e.Property(x => x.ToDate).IsRequired();
             e.Ignore(x => x.TotalDays);
@@ -29,7 +29,7 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
         {
             e.ToTable("leave_balances");
             e.HasKey(x => new { x.EmployeeId, x.LeaveType });
-            e.Property(x => x.LeaveType).HasConversion<string>().IsRequired();
+            e.Property(x => x.LeaveType).HasConversion<string>().HasMaxLength(50).IsRequired();
             e.Property(x => x.AvailableDays).IsRequired();
         });
 

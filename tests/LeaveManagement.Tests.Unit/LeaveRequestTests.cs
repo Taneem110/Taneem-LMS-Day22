@@ -8,19 +8,12 @@ public class LeaveRequestTests
     private static LeaveBalance Balance(int days = 15) =>
         new LeaveBalance(Guid.NewGuid(), LeaveType.Annual, days);
 
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.Today);
+    // Fixed clock: 2026-01-05 is a Monday. All date arithmetic is relative to this
+    // so tests are day-of-week stable regardless of when they run.
+    private static readonly DateOnly Today = new(2026, 1, 5);
 
-    // A Monday at least 7 days from now — clears notice period, guaranteed weekday.
-    private static DateOnly NextTestMonday()
-    {
-        var d = Today.AddDays(7);
-        while (d.DayOfWeek != DayOfWeek.Monday)
-            d = d.AddDays(1);
-        return d;
-    }
-
-    private static DateOnly Start() => NextTestMonday();           // Monday
-    private static DateOnly End()   => NextTestMonday().AddDays(4); // Friday (5 working days)
+    private static DateOnly Start() => new DateOnly(2026, 1, 12); // Monday, 7 days out
+    private static DateOnly End()   => new DateOnly(2026, 1, 16); // Friday (5 working days)
 
     // --- Submit guards ---
 
@@ -56,13 +49,13 @@ public class LeaveRequestTests
     public void Submit_StartOnSaturday_Throws() =>
         Assert.Throws<InvalidOperationException>(() =>
             LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
-                NextTestMonday().AddDays(-2), End(), Balance(), Today)); // Saturday
+                Start().AddDays(-2), End(), Balance(), Today)); // Saturday 2026-01-10
 
     [Fact]
     public void Submit_EndOnSunday_Throws() =>
         Assert.Throws<InvalidOperationException>(() =>
             LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
-                Start(), NextTestMonday().AddDays(6), Balance(), Today)); // Sunday
+                Start(), Start().AddDays(6), Balance(), Today)); // Sunday 2026-01-18
 
     [Fact]
     public void Submit_Valid_RaisesLeaveSubmittedEvent()
@@ -199,7 +192,8 @@ public class LeaveRequestTests
     [Fact]
     public void Submit_Sick_WithinNoticePeriod_Succeeds()
     {
-        // Sick leave skips the notice period check — tomorrow is allowed
+        // Today+1 = Tuesday, Today+2 = Wednesday — both weekdays, inside 3-day window.
+        // Sick leave skips the notice period check so this must succeed.
         var balance = new LeaveBalance(Guid.NewGuid(), LeaveType.Sick, 10);
         var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Sick,
             Today.AddDays(1), Today.AddDays(2), balance, Today);
