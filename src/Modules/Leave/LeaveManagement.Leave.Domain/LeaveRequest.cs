@@ -12,17 +12,20 @@ public class LeaveRequest : AggregateRoot
     public DateOnly ToDate { get; private set; }
     public LeaveStatus Status { get; private set; }
 
-    // Working days only — weekends excluded from balance deduction.
-    public int TotalDays => CountWorkingDays(FromDate, ToDate);
+    // Calendar days for Maternity/Paternity; working days for everything else.
+    public int TotalDays => UsesCalendarDays(LeaveType)
+        ? ToDate.DayNumber - FromDate.DayNumber + 1
+        : CountWorkingDays(FromDate, ToDate);
 
     // Leave policy constants — easy to find and tweak.
-    public const int MinimumNoticeDays = 3;
+    public const int MinimumNoticeDays          = 3;
     public const int MaxConsecutiveCalendarDays = 30;
-    public const int MaxCommentLength = 500;
+    public const int MaxCasualCalendarDays      = 3;
+    public const int MaxCommentLength           = 500;
 
     private LeaveRequest() { }
 
-    public static LeaveRequest Submit(Guid employeeId, LeaveType leaveType, DateOnly fromDate, DateOnly toDate, LeaveBalance balance, DateOnly today)
+    public static LeaveRequest Submit(Guid employeeId, LeaveType leaveType, DateOnly fromDate, DateOnly toDate, LeaveBalance? balance, DateOnly today)
     {
         if (fromDate > toDate)
             throw new InvalidOperationException("FromDate must be on or before ToDate.");
@@ -30,22 +33,36 @@ public class LeaveRequest : AggregateRoot
         if (fromDate < today)
             throw new InvalidOperationException("Leave cannot start in the past.");
 
-        if (fromDate < today.AddDays(MinimumNoticeDays))
+        // Sick, Casual, Maternity, Paternity don't require advance notice.
+        if (RequiresNotice(leaveType) && fromDate < today.AddDays(MinimumNoticeDays))
             throw new InvalidOperationException($"Leave must be requested at least {MinimumNoticeDays} days in advance.");
 
-        if (fromDate.DayOfWeek == DayOfWeek.Saturday || fromDate.DayOfWeek == DayOfWeek.Sunday)
-            throw new InvalidOperationException("Leave cannot start on a weekend.");
+        // Maternity/Paternity run on calendar days — weekend start/end is allowed.
+        if (!UsesCalendarDays(leaveType))
+        {
+            if (fromDate.DayOfWeek == DayOfWeek.Saturday || fromDate.DayOfWeek == DayOfWeek.Sunday)
+                throw new InvalidOperationException("Leave cannot start on a weekend.");
 
-        if (toDate.DayOfWeek == DayOfWeek.Saturday || toDate.DayOfWeek == DayOfWeek.Sunday)
-            throw new InvalidOperationException("Leave cannot end on a weekend.");
+            if (toDate.DayOfWeek == DayOfWeek.Saturday || toDate.DayOfWeek == DayOfWeek.Sunday)
+                throw new InvalidOperationException("Leave cannot end on a weekend.");
+        }
 
         int calendarDays = toDate.DayNumber - fromDate.DayNumber + 1;
-        if (calendarDays > MaxConsecutiveCalendarDays)
+
+        // Maternity/Paternity have their own fixed pool — skip the generic 30-day cap.
+        if (!UsesCalendarDays(leaveType) && calendarDays > MaxConsecutiveCalendarDays)
             throw new InvalidOperationException($"A single leave request cannot exceed {MaxConsecutiveCalendarDays} calendar days.");
 
-        int workingDays = CountWorkingDays(fromDate, toDate);
-        if (balance.AvailableDays < workingDays)
-            throw new InvalidOperationException("Insufficient leave balance.");
+        if (leaveType == LeaveType.Casual && calendarDays > MaxCasualCalendarDays)
+            throw new InvalidOperationException($"Casual leave cannot exceed {MaxCasualCalendarDays} calendar days.");
+
+        // Unpaid leave has no balance row — null means no deduction needed.
+        if (balance is not null)
+        {
+            int daysToDeduct = UsesCalendarDays(leaveType) ? calendarDays : CountWorkingDays(fromDate, toDate);
+            if (balance.AvailableDays < daysToDeduct)
+                throw new InvalidOperationException("Insufficient leave balance.");
+        }
 
         var leaveRequest = new LeaveRequest
         {
@@ -88,7 +105,7 @@ public class LeaveRequest : AggregateRoot
         RaiseDomainEvent(new ManagerRejected(Id, managerId, reason, EmployeeId));
     }
 
-    public void ApproveByHr(Guid hrId, string comment, LeaveBalance balance)
+    public void ApproveByHr(Guid hrId, string comment, LeaveBalance? balance)
     {
         if (Status != LeaveStatus.ManagerApproved)
             throw new InvalidOperationException("Only manager approved requests can be approved by HR.");
@@ -96,7 +113,7 @@ public class LeaveRequest : AggregateRoot
         if (comment.Length > MaxCommentLength)
             throw new InvalidOperationException($"Comment cannot exceed {MaxCommentLength} characters.");
 
-        balance.Deduct(TotalDays);
+        balance?.Deduct(TotalDays);
         Status = LeaveStatus.HrApproved;
         RaiseDomainEvent(new HrApproved(Id, hrId, comment, EmployeeId));
     }
@@ -125,7 +142,7 @@ public class LeaveRequest : AggregateRoot
         RaiseDomainEvent(new LeaveWithdrawn(Id, EmployeeId));
     }
 
-    public void Cancel(DateOnly cancelledOn, LeaveBalance balance)
+    public void Cancel(DateOnly cancelledOn, LeaveBalance? balance)
     {
         if (Status != LeaveStatus.HrApproved)
             throw new InvalidOperationException("Only HR approved requests can be cancelled.");
@@ -133,7 +150,7 @@ public class LeaveRequest : AggregateRoot
         if (cancelledOn >= FromDate)
             throw new InvalidOperationException("Cancellation date must be before the leave period.");
 
-        balance.Restore(TotalDays);
+        balance?.Restore(TotalDays);
         Status = LeaveStatus.Cancelled;
         RaiseDomainEvent(new LeaveCancelled(Id, EmployeeId, cancelledOn));
     }
@@ -150,4 +167,10 @@ public class LeaveRequest : AggregateRoot
         }
         return count;
     }
+
+    private static bool RequiresNotice(LeaveType leaveType) =>
+        leaveType == LeaveType.Annual || leaveType == LeaveType.Unpaid;
+
+    private static bool UsesCalendarDays(LeaveType leaveType) =>
+        leaveType == LeaveType.Maternity || leaveType == LeaveType.Paternity;
 }

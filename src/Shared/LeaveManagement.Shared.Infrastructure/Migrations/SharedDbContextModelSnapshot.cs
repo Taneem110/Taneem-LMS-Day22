@@ -47,6 +47,8 @@ namespace LeaveManagement.Shared.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProcessedAt");
+
                     b.ToTable("infra_outbox", (string)null);
                 });
 #pragma warning restore 612, 618

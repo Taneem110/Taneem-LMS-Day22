@@ -8,19 +8,13 @@ public class LeaveRequestTests
     private static LeaveBalance Balance(int days = 15) =>
         new LeaveBalance(Guid.NewGuid(), LeaveType.Annual, days);
 
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.Today);
+    // Fixed Monday chosen so Today+1=Tuesday, Today+2=Wednesday (weekdays),
+    // Start()=Jan 12 is 7 days out (clears notice period), End()=Jan 16 is Friday.
+    // Using a real clock would break tests on Thursdays/Fridays (weekend end-date guard).
+    private static readonly DateOnly Today = new(2026, 1, 5);
 
-    // A Monday at least 7 days from now — clears notice period, guaranteed weekday.
-    private static DateOnly NextTestMonday()
-    {
-        var d = Today.AddDays(7);
-        while (d.DayOfWeek != DayOfWeek.Monday)
-            d = d.AddDays(1);
-        return d;
-    }
-
-    private static DateOnly Start() => NextTestMonday();           // Monday
-    private static DateOnly End()   => NextTestMonday().AddDays(4); // Friday (5 working days)
+    private static DateOnly Start() => new DateOnly(2026, 1, 12); // Monday, 7 days out
+    private static DateOnly End()   => new DateOnly(2026, 1, 16); // Friday (5 working days)
 
     // --- Submit guards ---
 
@@ -56,13 +50,13 @@ public class LeaveRequestTests
     public void Submit_StartOnSaturday_Throws() =>
         Assert.Throws<InvalidOperationException>(() =>
             LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
-                NextTestMonday().AddDays(-2), End(), Balance(), Today)); // Saturday
+                Start().AddDays(-2), End(), Balance(), Today)); // Saturday 2026-01-10
 
     [Fact]
     public void Submit_EndOnSunday_Throws() =>
         Assert.Throws<InvalidOperationException>(() =>
             LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Annual,
-                Start(), NextTestMonday().AddDays(6), Balance(), Today)); // Sunday
+                Start(), Start().AddDays(6), Balance(), Today)); // Sunday 2026-01-18
 
     [Fact]
     public void Submit_Valid_RaisesLeaveSubmittedEvent()
@@ -192,5 +186,75 @@ public class LeaveRequestTests
         req.ApproveByManager(Guid.NewGuid(), "OK");
         req.ApproveByHr(Guid.NewGuid(), "Final", balance);
         Assert.Throws<InvalidOperationException>(() => req.Cancel(Start(), balance));
+    }
+
+    // --- Leave type rules ---
+
+    [Fact]
+    public void Submit_Sick_WithinNoticePeriod_Succeeds()
+    {
+        // Today+1 = Tuesday, Today+2 = Wednesday — both weekdays, inside 3-day window.
+        // Sick leave skips the notice period check so this must succeed.
+        var balance = new LeaveBalance(Guid.NewGuid(), LeaveType.Sick, 10);
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Sick,
+            Today.AddDays(1), Today.AddDays(2), balance, Today);
+        Assert.Equal(LeaveStatus.Submitted, req.Status);
+    }
+
+    [Fact]
+    public void Submit_Casual_ExceedsMaxDays_Throws()
+    {
+        var balance = new LeaveBalance(Guid.NewGuid(), LeaveType.Casual, 10);
+        Assert.Throws<InvalidOperationException>(() =>
+            LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Casual,
+                Start(), Start().AddDays(LeaveRequest.MaxCasualCalendarDays), balance, Today));
+    }
+
+    [Fact]
+    public void Submit_Casual_WithinMaxDays_Succeeds()
+    {
+        var balance = new LeaveBalance(Guid.NewGuid(), LeaveType.Casual, 10);
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Casual,
+            Start(), Start().AddDays(1), balance, Today);
+        Assert.Equal(LeaveStatus.Submitted, req.Status);
+    }
+
+    [Fact]
+    public void Submit_Maternity_UsesCalendarDays()
+    {
+        // Mon to Mon+6 = 7 calendar days (includes weekend)
+        var balance = new LeaveBalance(Guid.NewGuid(), LeaveType.Maternity, 90);
+        var from = Start();
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Maternity,
+            from, from.AddDays(6), balance, Today);
+        Assert.Equal(7, req.TotalDays);
+    }
+
+    [Fact]
+    public void Submit_Maternity_NoNoticeRequired_Succeeds()
+    {
+        var balance = new LeaveBalance(Guid.NewGuid(), LeaveType.Maternity, 90);
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Maternity,
+            Today.AddDays(1), Today.AddDays(7), balance, Today);
+        Assert.Equal(LeaveStatus.Submitted, req.Status);
+    }
+
+    [Fact]
+    public void Submit_Unpaid_NullBalance_Succeeds()
+    {
+        // Unpaid leave has no balance row — null is allowed
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Unpaid,
+            Start(), End(), null, Today);
+        Assert.Equal(LeaveStatus.Submitted, req.Status);
+    }
+
+    [Fact]
+    public void Submit_Paternity_UsesCalendarDays()
+    {
+        var balance = new LeaveBalance(Guid.NewGuid(), LeaveType.Paternity, 7);
+        var from = Start();
+        var req = LeaveRequest.Submit(Guid.NewGuid(), LeaveType.Paternity,
+            from, from.AddDays(4), balance, Today);
+        Assert.Equal(5, req.TotalDays);
     }
 }

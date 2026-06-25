@@ -1,5 +1,5 @@
 using Azure.Messaging.ServiceBus;
-using LeaveManagement.Shared.Domain;
+using LeaveManagement.Notifications.Application.Interfaces;
 using LeaveManagement.Notifications.Infrastructure.Persistence;
 using LeaveManagement.Notifications.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +21,12 @@ public static class NotificationsModuleExtensions
             opt.UseSqlServer(connectionString);
     });
         services.AddScoped<INotificationService, EmailNotificationService>();
-        services.AddHostedService<NotificationsWorker>();
+
+        // Only start the worker when Service Bus is actually configured.
+        var hasBus = !string.IsNullOrEmpty(configuration.GetConnectionString("ServiceBus"))
+                  || !string.IsNullOrEmpty(configuration["ServiceBus:Namespace"]);
+        if (hasBus)
+            services.AddHostedService<NotificationsWorker>();
 
         return services;
     }

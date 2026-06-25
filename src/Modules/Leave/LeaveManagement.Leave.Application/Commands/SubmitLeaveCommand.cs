@@ -12,8 +12,8 @@ public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outb
     {
         var balance = await repository.GetBalanceAsync(command.EmployeeId, command.LeaveType, ct);
 
-        if (balance is null)
-            throw new InvalidOperationException("Leave balance not found for the specified employee .");
+        if (balance is null && command.LeaveType != LeaveType.Unpaid)
+            throw new InvalidOperationException("Leave balance not found for the specified employee.");
 
         if (await repository.HasActiveLeaveOfTypeAsync(command.EmployeeId, command.LeaveType, ct))
             throw new InvalidOperationException("An active leave request of this type already exists.");

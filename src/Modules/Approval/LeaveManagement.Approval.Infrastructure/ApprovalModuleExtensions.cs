@@ -1,7 +1,6 @@
 using LeaveManagement.Approval.Application.EventHandlers;
 using LeaveManagement.Approval.Application.Interfaces;
 using LeaveManagement.Approval.Infrastructure.Persistence;
-using LeaveManagement.Shared.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +24,11 @@ public static class ApprovalModuleExtensions
         services.AddScoped<ManagerApprovedHandler>();
         services.AddScoped<HrApprovedHandler>();
         services.AddScoped<IApprovalRecorder, EfApprovalRecorder>();
-        services.AddHostedService<ApprovalSubscriberWorker>();
+
+        var hasBus = !string.IsNullOrEmpty(configuration.GetConnectionString("ServiceBus"))
+                  || !string.IsNullOrEmpty(configuration["ServiceBus:Namespace"]);
+        if (hasBus)
+            services.AddHostedService<ApprovalSubscriberWorker>();
 
         return services;
     }

@@ -1,0 +1,122 @@
+Day 30 — Exercise Submission
+
+════════════════════════════════════════════════════════════
+PR URL
+════════════════════════════════════════════════════════════
+https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/pull/7
+
+════════════════════════════════════════════════════════════
+What Was Implemented (Feature Completeness)
+════════════════════════════════════════════════════════════
+
+1. Leave type-specific business rules (LeaveRequest.cs)
+   - Sick, Casual, Maternity, Paternity: no advance notice required
+   - Maternity, Paternity: use calendar days (not working days), weekend start/end allowed, 30-day cap skipped
+   - Casual: max 3 calendar days per request
+   - Unpaid: no balance row needed, no deduction on approval or cancellation
+   - TotalDays property returns calendar days for Maternity/Paternity
+
+2. Null balance handling for Unpaid leave
+   - SubmitLeaveCommand: skips balance-not-found error for Unpaid
+   - ApproveByHrCommand: skips balance deduction for Unpaid
+   - CancelLeaveCommand: skips balance restoration for Unpaid
+
+3. Database indexes
+   - LeaveRequests.EmployeeId — list/filter queries
+   - LeaveRequests.Status — status filter queries
+   - infra_outbox.ProcessedAt — OutboxRelay polls this every 10s
+
+4. Seed updated
+   - Added Casual (10 days), Maternity (90 days), Paternity (7 days) balance rows
+
+5. IApprovalRecorder moved
+   - Was: Shared.Domain/IDomainEvent.cs (wrong file, wrong module)
+   - Now: Approval.Application/Interfaces/IApprovalRecorder.cs
+
+6. INotificationService moved
+   - Was: Shared.Domain/INotificationService.cs
+   - Now: Notifications.Application/Interfaces/INotificationService.cs
+
+7. Dead code deleted
+   - LeaveSubmittedNotificationHandler.cs (unused — NotificationsWorker handles all events)
+   - HrApprovedNotificationHandler.cs (same reason)
+   - All 11 Class1.cs placeholder files
+   - UnitTest1.cs (both unit and integration test projects)
+   - LeaveManagement.Api.http (pointed to /weatherforecast — default scaffold)
+
+8. Tests added (7 new unit tests)
+   - Sick leave: no notice period required
+   - Casual leave: max 3 days enforced
+   - Casual leave: within 3 days succeeds
+   - Maternity: uses calendar days for TotalDays
+   - Maternity: no notice required
+   - Paternity: uses calendar days
+   - Unpaid: null balance allowed
+
+════════════════════════════════════════════════════════════
+Review Thread
+════════════════════════════════════════════════════════════
+
+Comment 1 — Program.cs — DevSecret hardcoded in source [Request Changes]
+  The dev secret "lms-dev-local-testing-secret-key-32ch!!" is committed to
+  source control. Even though it's dev-only, it's still a credential in code.
+  Move it to config: builder.Configuration["DevAuth:Secret"] with a fallback.
+  Anyone who clones the repo can now forge dev tokens.
+
+Comment 2 — Program.cs — /api/dev/token accepts any role string [Suggestion]
+  The role query param is a free string — caller can pass role=SuperAdmin or
+  anything. Validate it against the known roles:
+  if (!new[]{"Employee","Manager","HR"}.Contains(role)) return Results.BadRequest("Invalid role").
+
+Comment 3 — LeaveRequest.cs — Unpaid requires notice but has no balance [Nit]
+  RequiresNotice returns true for Unpaid. That means someone taking unpaid leave
+  still needs 3 days notice. Is that intentional? Sick leave doesn't need notice
+  but Unpaid does — worth a comment explaining the business decision.
+
+Comment 4 — ApprovalDbContextFactory.cs — falls back to SQLite silently [Suggestion]
+  If ConnectionStrings__Default env var is not set, it silently uses SQLite.
+  A developer running migrations without setting the env var will modify SQLite,
+  not SQL Server, and not know why.
+
+Comment 5 — Unit tests — fake clock is a magic constant [Nit]
+  new DateOnly(2026, 1, 5) will silently become a past date in real time.
+  Fine for now but add a comment explaining why this specific date was chosen
+  (it's a Monday, gives 7+ days for Start()).
+
+Comment 6 — CI/CD — no migration step in CD [Suggestion]
+  The deploy job updates the container image but doesn't run
+  dotnet ef database update. If a migration is included in the release,
+  the app will crash on startup.
+
+════════════════════════════════════════════════════════════
+What I Changed vs What I Defended
+════════════════════════════════════════════════════════════
+
+Changed:
+  Comment 2 — Added role validation to /api/dev/token so only Employee,
+  Manager, HR are accepted. Free string was a real gap — anyone could forge
+  an arbitrary role.
+
+  Comment 5 — Added a comment above the fake clock constant explaining it
+  is a fixed Monday chosen to make all date arithmetic deterministic.
+
+Defended:
+  Comment 1 — DevSecret in source is acceptable here because ENABLE_DEV_AUTH
+  is false by default and the secret only works when the flag is explicitly
+  set. In production (Azure Container Apps) the flag is never set so the
+  secret is never used. A stolen secret from the repo cannot affect prod.
+
+  Comment 3 — Unpaid requiring notice is intentional. Unpaid leave is a
+  planned absence (financial planning, HR coordination) not an emergency,
+  so 3-day notice makes business sense. Sick leave is emergency by nature
+  so no notice is correct.
+
+  Comment 4 — Silent SQLite fallback is intentional for local dev ergonomics.
+  The README and output file document that ConnectionStrings__Default must be
+  set before running migrations against SQL Server. Throwing on missing env var
+  would break contributors who want to run locally with SQLite.
+
+  Comment 6 — Migrations are intentionally not run in CD. The project uses
+  EF migrations as a manual step (run once per environment) not on every
+  deploy. Running migrations automatically in CD is risky in production —
+  a bad migration would take down the app with no rollback window.

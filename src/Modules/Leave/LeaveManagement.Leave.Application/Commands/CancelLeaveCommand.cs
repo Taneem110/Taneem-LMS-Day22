@@ -1,4 +1,5 @@
 using LeaveManagement.Leave.Application.Interfaces;
+using LeaveManagement.Leave.Domain;
 using LeaveManagement.Shared.Domain;
 
 namespace LeaveManagement.Leave.Application.Commands;
@@ -11,8 +12,10 @@ public class CancelLeaveCommandHandler(ILeaveRepository repository, IOutbox outb
         var leaveRequest = await repository.GetByIdAsync(command.LeaveRequestId, ct)
             ?? throw new KeyNotFoundException("Leave request not found.");
 
-        var balance = await repository.GetBalanceAsync(leaveRequest.EmployeeId, leaveRequest.LeaveType, ct)
-            ?? throw new KeyNotFoundException("Leave balance not found for this employee.");
+        var balance = await repository.GetBalanceAsync(leaveRequest.EmployeeId, leaveRequest.LeaveType, ct);
+
+        if (balance is null && leaveRequest.LeaveType != LeaveType.Unpaid)
+            throw new KeyNotFoundException("Leave balance not found for this employee.");
 
         leaveRequest.Cancel(command.CancelledOn, balance);
 

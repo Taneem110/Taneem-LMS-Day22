@@ -9,6 +9,10 @@ public class SharedDbContext(DbContextOptions<SharedDbContext> options) : DbCont
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<OutboxMessage>().ToTable("infra_outbox");
+        modelBuilder.Entity<OutboxMessage>(e =>
+        {
+            e.ToTable("infra_outbox");
+            e.HasIndex(x => x.ProcessedAt);
+        });
     }
 }
