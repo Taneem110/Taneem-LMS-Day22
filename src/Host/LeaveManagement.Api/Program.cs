@@ -152,6 +152,10 @@ if (enableDevAuth)
 {
     app.MapPost("/api/dev/token", ([FromQuery] string role, [FromQuery] Guid userId) =>
     {
+        string[] validRoles = ["Employee", "Manager", "HR"];
+        if (!validRoles.Contains(role))
+            return Results.BadRequest($"Invalid role. Valid values: {string.Join(", ", validRoles)}");
+
         var claims = new[]
         {
             new Claim("oid", userId.ToString()),

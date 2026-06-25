@@ -8,8 +8,9 @@ public class LeaveRequestTests
     private static LeaveBalance Balance(int days = 15) =>
         new LeaveBalance(Guid.NewGuid(), LeaveType.Annual, days);
 
-    // Fixed clock: 2026-01-05 is a Monday. All date arithmetic is relative to this
-    // so tests are day-of-week stable regardless of when they run.
+    // Fixed Monday chosen so Today+1=Tuesday, Today+2=Wednesday (weekdays),
+    // Start()=Jan 12 is 7 days out (clears notice period), End()=Jan 16 is Friday.
+    // Using a real clock would break tests on Thursdays/Fridays (weekend end-date guard).
     private static readonly DateOnly Today = new(2026, 1, 5);
 
     private static DateOnly Start() => new DateOnly(2026, 1, 12); // Monday, 7 days out
