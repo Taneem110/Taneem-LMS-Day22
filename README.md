@@ -10,7 +10,6 @@ A full-stack leave management portal built with **.NET 10** and **Angular 21**, 
 |---|---|
 | **Frontend** | https://brave-sky-0e711580f.7.azurestaticapps.net/login |
 | **Backend API** | https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io |
-| **Swagger** | https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io/swagger |
 | **Health Check** | https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io/health |
 
 ---
