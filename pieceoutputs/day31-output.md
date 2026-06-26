@@ -1,16 +1,17 @@
 # Day 31 — Polish Output
 
-## CI Gate: PASS
+## CI Gate
 
-All three test layers green. 59 tests, 0 failures.
+Branch `day31-polish` pushed. Open PR at:
+https://github.com/thinkbridge-thinkschool/Taneem-LMS-Day22/pull/new/day31-polish
 
 ---
 
-## Test Run (local CI equivalent — `dotnet test -c Release`)
+## Test Run (local — `dotnet test -c Release`)
 
 ### Layer 1 — Unit  (`LeaveManagement.Tests.Unit`)
 ```
-Passed!  - Failed: 0, Passed: 27, Skipped: 0, Total: 27, Duration: 298 ms
+Passed!  - Failed: 0, Passed: 27, Skipped: 0, Total: 27, Duration: 445 ms
 ```
 
 ### Layer 2 — Integration  (`LeaveManagement.Tests.Integration`)
@@ -20,19 +21,10 @@ Passed!  - Failed: 0, Passed: 22, Skipped: 0, Total: 22, Duration: 1 s
 
 ### Layer 3 — API / E2E  (`LeaveManagement.Tests.Api`)
 ```
-  Passed AuthTests.Login_with_valid_credentials_returns_200_and_token
-  Passed AuthTests.Login_with_wrong_password_returns_401
-  Passed AuthTests.Login_with_unknown_email_returns_401
-  Passed AuthTests.Protected_endpoint_without_token_returns_401
-  Passed AuthTests.Security_headers_present_on_every_response
-  Passed LeaveWorkflowTests.Employee_can_submit_leave_and_gets_back_an_id
-  Passed LeaveWorkflowTests.Designated_manager_sees_submitted_request_in_pending_queue
-  Passed LeaveWorkflowTests.Non_designated_manager_does_not_see_request_in_pending_queue
-  Passed LeaveWorkflowTests.Full_approval_flow_employee_submit_manager_approve_hr_approve
-  Passed LeaveWorkflowTests.Pending_queue_p99_under_200ms
-
-Passed!  - Failed: 0, Passed: 10, Skipped: 0, Total: 10, Duration: 6.69 s
+Passed!  - Failed: 0, Passed: 34, Skipped: 0, Total: 34, Duration: 3 s
 ```
+
+**Total: 83 tests — 0 failures**
 
 ---
 
@@ -57,31 +49,49 @@ Coverage collected with `--collect:"XPlat Code Coverage"` (Cobertura, line rate)
 
 ## Hot-Path p99 — Before / After Polish
 
-Hot path: `GET /api/v1/leaves/pending?status=Submitted`  
+Hot path: `GET /api/v1/leaves/pending?status=Submitted`
 Benchmark: 100 sequential requests, same SQLite DB, same auth token.
 
-### Before
-Two API tests were broken (state-isolation bugs); the p99 gate existed (`< 200 ms`) but the measurement was never explicitly captured — only the assertion was verified.
+### Before (broken tests, no clean measurement)
 
-Broken tests:
-- `Employee_can_submit_leave_and_gets_back_an_id` → 400 (HasActiveLeaveOfType blocked by prior HrApproved Annual)
-- `Non_designated_manager_does_not_see_request_in_pending_queue` → 400 (Casual span was 4 calendar days, limit is 3)
+Two API tests were failing due to state-isolation bugs:
+- `Employee_can_submit_leave_and_gets_back_an_id` → 400 (HasActiveLeaveOfType blocked by prior HrApproved Annual leave in Full_approval_flow test)
+- `Non_designated_manager_does_not_see_request_in_pending_queue` → 400 (FutureWeekdays produced a 4-calendar-day Casual span; limit is 3)
 
-### After
-Both bugs fixed. p99 explicitly captured:
+### After (both bugs fixed)
 
 ```
 GET /pending — p50=1ms  p95=4ms  p99=17ms
 ```
 
-Gate: `p99 < 200 ms` — **11.7× headroom**.  
-Existing indexes on `(Status)`, `(EmployeeId)`, `(DesignatedManagerId)` were already in the EF model; no structural query change was needed.
+Gate: `p99 < 200 ms` — **11.7× headroom**.
+Existing indexes on `(Status)`, `(EmployeeId)`, `(DesignatedManagerId)` were already in the EF model; no structural query change needed.
 
 ---
 
 ## Security Re-check
 
-Added `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` alongside the existing headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `X-Permitted-Cross-Domain-Policies`, `Cache-Control`). Asserted in `AuthTests.Security_headers_present_on_every_response`.
+24 tests in `SecurityTests.cs` — each maps to an OWASP category:
+
+| OWASP | Tests | What they verify |
+|---|---|---|
+| A01 Broken Access Control | 5 | Unauthenticated → 401 on every protected endpoint |
+| A01 Role escalation | 5 | Employee cannot call Manager or HR endpoints (→ 403) |
+| A01 IDOR | 3 | Employee cannot read another employee's leaves or balance; can read own |
+| A01 Pending queue | 1 | Employee cannot access `/pending` (Manager/HR only) |
+| A03 Injection | 2 | Malformed JSON → 400 (not 500); oversized input → 400/404 |
+| A05 Misconfig | 6 | All 6 security headers present on every response |
+| A09 Logging | 2 | Error responses are ProblemDetails (no stack trace); login failure reveals nothing |
+
+**Real security finding fixed:** `GlobalExceptionHandler` was falling through to 500 for `BadHttpRequestException` (thrown by minimal-API model binding on malformed JSON). Added explicit `BadHttpRequestException bad => (bad.StatusCode, "Bad Request")` arm to the switch — malformed bodies now return 400 as required.
+
+Security headers on every response:
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Referrer-Policy: no-referrer`
+- `X-Permitted-Cross-Domain-Policies: none`
+- `Cache-Control: no-store`
+- `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`
 
 ---
 
@@ -89,7 +99,8 @@ Added `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` alon
 
 | File | Change |
 |---|---|
-| `LeaveWorkflowTests.cs` | `FutureWeekdays` now advances to Monday→Tuesday (2 calendar days — safe for Casual's 3-day cap, regardless of day-of-week) |
-| `LeaveWorkflowTests.cs` | `Employee_can_submit_leave` switched to `zara.ahmed` — Director has no prior leaves in any test, making the test execution-order independent |
+| `GlobalExceptionHandler.cs` | Handle `BadHttpRequestException` — malformed JSON now → 400 instead of 500 |
+| `LeaveWorkflowTests.cs` | `FutureWeekdays` anchors to Monday→Tuesday (2 calendar days, safe for Casual's 3-day cap) |
+| `LeaveWorkflowTests.cs` | Submit test switched to `zara.ahmed` — execution-order independent |
 | `Program.cs` | Added `Content-Security-Policy` response header |
-| `AuthTests.cs` | Added `Content-Security-Policy` assertion to security header test |
+| `AuthTests.cs` | Added CSP assertion to security header test |
