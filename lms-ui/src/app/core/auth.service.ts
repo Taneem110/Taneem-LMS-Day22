@@ -1,6 +1,7 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 export type Role = 'Employee' | 'Manager' | 'HR';
 
@@ -52,7 +53,7 @@ export class AuthService {
 
   login(email: string, password: string) {
     return this.http
-      .post<TokenResponse>('/api/auth/login', { email, password })
+      .post<TokenResponse>(environment.loginUrl, { email, password })
       .pipe(tap(res => {
         const payload = JSON.parse(atob(res.token.split('.')[1]));
         // ClaimTypes.Role serialises to the long XML name in JWTs; we also emit a short "role" claim
