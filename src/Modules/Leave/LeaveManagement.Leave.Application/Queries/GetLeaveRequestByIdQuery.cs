@@ -20,6 +20,7 @@ public class GetLeaveRequestByIdQueryHandler(ILeaveRepository repository)
             request.FromDate,
             request.ToDate,
             request.TotalDays,
-            request.Status);
+            request.Status,
+            request.RejectionReason);
     }
 }

@@ -5,12 +5,14 @@ namespace LeaveManagement.Leave.Domain;
 
 public class LeaveRequest : AggregateRoot
 {
-    public Guid Id { get; private set; }
-    public Guid EmployeeId { get; private set; }
-    public LeaveType LeaveType { get; private set; }
-    public DateOnly FromDate { get; private set; }
-    public DateOnly ToDate { get; private set; }
-    public LeaveStatus Status { get; private set; }
+    public Guid  Id                  { get; private set; }
+    public Guid  EmployeeId          { get; private set; }
+    public Guid? DesignatedManagerId { get; private set; }
+    public LeaveType   LeaveType      { get; private set; }
+    public DateOnly    FromDate       { get; private set; }
+    public DateOnly    ToDate         { get; private set; }
+    public LeaveStatus Status         { get; private set; }
+    public string?     RejectionReason { get; private set; }
 
     // Calendar days for Maternity/Paternity; working days for everything else.
     public int TotalDays => UsesCalendarDays(LeaveType)
@@ -25,7 +27,7 @@ public class LeaveRequest : AggregateRoot
 
     private LeaveRequest() { }
 
-    public static LeaveRequest Submit(Guid employeeId, LeaveType leaveType, DateOnly fromDate, DateOnly toDate, LeaveBalance? balance, DateOnly today)
+    public static LeaveRequest Submit(Guid employeeId, LeaveType leaveType, DateOnly fromDate, DateOnly toDate, LeaveBalance? balance, DateOnly today, Guid? designatedManagerId = null)
     {
         if (fromDate > toDate)
             throw new InvalidOperationException("FromDate must be on or before ToDate.");
@@ -66,12 +68,13 @@ public class LeaveRequest : AggregateRoot
 
         var leaveRequest = new LeaveRequest
         {
-            Id = Guid.NewGuid(),
-            EmployeeId = employeeId,
-            LeaveType = leaveType,
-            FromDate = fromDate,
-            ToDate = toDate,
-            Status = LeaveStatus.Submitted
+            Id                  = Guid.NewGuid(),
+            EmployeeId          = employeeId,
+            DesignatedManagerId = designatedManagerId,
+            LeaveType           = leaveType,
+            FromDate            = fromDate,
+            ToDate              = toDate,
+            Status              = LeaveStatus.Submitted,
         };
 
         leaveRequest.RaiseDomainEvent(new LeaveSubmitted(leaveRequest.Id, employeeId, fromDate, toDate));
@@ -101,6 +104,7 @@ public class LeaveRequest : AggregateRoot
         if (reason.Length > MaxCommentLength)
             throw new InvalidOperationException($"Reason cannot exceed {MaxCommentLength} characters.");
 
+        RejectionReason = reason;
         Status = LeaveStatus.ManagerRejected;
         RaiseDomainEvent(new ManagerRejected(Id, managerId, reason, EmployeeId));
     }
@@ -129,6 +133,7 @@ public class LeaveRequest : AggregateRoot
         if (reason.Length > MaxCommentLength)
             throw new InvalidOperationException($"Reason cannot exceed {MaxCommentLength} characters.");
 
+        RejectionReason = reason;
         Status = LeaveStatus.HrRejected;
         RaiseDomainEvent(new HrRejected(Id, hrId, reason, EmployeeId));
     }

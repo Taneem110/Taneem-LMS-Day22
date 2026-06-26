@@ -7,6 +7,7 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
 {
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
     public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
+    public DbSet<Employee>     Employees     => Set<Employee>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -15,6 +16,7 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
             e.ToTable("LeaveRequests");
             e.HasKey(x => x.Id);
             e.Property(x => x.EmployeeId).IsRequired();
+            e.Property(x => x.DesignatedManagerId).IsRequired(false);
             e.Property(x => x.LeaveType).HasConversion<string>().HasMaxLength(50).IsRequired();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
             e.Property(x => x.FromDate).IsRequired();
@@ -23,6 +25,7 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
             e.Ignore(x => x.DomainEvents);
             e.HasIndex(x => x.EmployeeId);
             e.HasIndex(x => x.Status);
+            e.HasIndex(x => x.DesignatedManagerId);
         });
 
         modelBuilder.Entity<LeaveBalance>(e =>
@@ -33,6 +36,23 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
             e.Property(x => x.AvailableDays).IsRequired();
         });
 
-        }
+        modelBuilder.Entity<Employee>(e =>
+        {
+            e.ToTable("employees");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Department).HasMaxLength(100);
+            e.Property(x => x.PasswordHash).IsRequired();
+            e.Property(x => x.ManagerId).IsRequired(false);
+            // Self-referencing FK — no cascade delete to avoid cycles
+            e.HasOne<Employee>()
+             .WithMany()
+             .HasForeignKey(x => x.ManagerId)
+             .IsRequired(false)
+             .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
 }
-

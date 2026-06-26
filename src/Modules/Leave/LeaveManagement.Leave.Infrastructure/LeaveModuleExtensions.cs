@@ -23,6 +23,7 @@ public static class LeaveModuleExtensions
         });
 
         services.AddScoped<ILeaveRepository, EfLeaveRepository>();
+        services.AddScoped<IEmployeeRepository, EfEmployeeRepository>();
 
         services.AddScoped<SubmitLeaveCommandHandler>();
         services.AddScoped<ApproveByManagerCommandHandler>();

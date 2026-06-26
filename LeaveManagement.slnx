@@ -24,6 +24,7 @@
     <Project Path="src/Shared/LeaveManagement.Shared.Infrastructure/LeaveManagement.Shared.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/LeaveManagement.Tests.Api/LeaveManagement.Tests.Api.csproj" />
     <Project Path="tests/LeaveManagement.Tests.Integration/LeaveManagement.Tests.Integration.csproj" />
     <Project Path="tests/LeaveManagement.Tests.Unit/LeaveManagement.Tests.Unit.csproj" />
   </Folder>

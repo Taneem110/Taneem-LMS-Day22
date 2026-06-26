@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- Prevents Microsoft.CodeCoverage from defining MsCoverageReferencedPathMaps,
+         which tries to write/read a file that VS Code's language server holds locked. -->
+    <DisableMsCoverageReferencedPathMaps>true</DisableMsCoverageReferencedPathMaps>
+  </PropertyGroup>
+</Project>

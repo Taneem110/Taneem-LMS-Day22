@@ -33,6 +33,15 @@ public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
             (r.Status == LeaveStatus.Submitted || r.Status == LeaveStatus.ManagerApproved || r.Status == LeaveStatus.HrApproved),
             ct);
 
+    public async Task<List<LeaveRequest>> ListByStatusAsync(LeaveStatus status, CancellationToken ct = default)
+        => await db.LeaveRequests.Where(r => r.Status == status).ToListAsync(ct);
+
+    public async Task<List<LeaveRequest>> ListAllAsync(LeaveStatus? status = null, CancellationToken ct = default)
+        => await db.LeaveRequests
+            .Where(r => status == null || r.Status == status)
+            .OrderByDescending(r => r.FromDate)
+            .ToListAsync(ct);
+
     public async  Task SaveChangesAsync(CancellationToken ct = default)
         => await db.SaveChangesAsync(ct);
 

@@ -1,6 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using LeaveManagement.Leave.Domain;
+using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
 using LeaveManagement.Api.Endpoints;
 using LeaveManagement.Api.Middleware;
@@ -116,6 +118,56 @@ builder.Services.AddSharedInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
+// For SQLite (dev), create the schema from the current EF model.
+// Migrations were generated for SQL Server and won't run against SQLite.
+if (app.Configuration.GetConnectionString("Default")?.StartsWith("Data Source=") == true)
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>();
+    await db.Database.EnsureCreatedAsync();
+
+    // Org hierarchy (Director → Sr Manager → Engineers / HR)
+    var zaraId  = Guid.Parse("a0000000-0000-0000-0000-000000000004");
+    var saraId  = Guid.Parse("a0000000-0000-0000-0000-000000000001");
+    var aliId   = Guid.Parse("a0000000-0000-0000-0000-000000000003");
+    var ahmedId = Guid.Parse("3fa85f64-5717-4562-b3fc-2c963f66afa6");
+    var usmanId = Guid.Parse("a0000000-0000-0000-0000-000000000002");
+
+    var seedEmployees = new[]
+    {
+        new Employee { Id = zaraId,  Email = "zara.ahmed@thinkschool.pk",  PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Zara Ahmed",  Role = "Manager",  Department = "Executive",    ManagerId = null    },
+        new Employee { Id = saraId,  Email = "sara.khan@thinkschool.pk",   PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Sara Khan",   Role = "Manager",  Department = "Engineering",  ManagerId = zaraId  },
+        new Employee { Id = aliId,   Email = "ali.hassan@thinkschool.pk",  PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Ali Hassan",  Role = "Manager",  Department = "Engineering",  ManagerId = saraId  },
+        new Employee { Id = ahmedId, Email = "ahmed.raza@thinkschool.pk",  PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Ahmed Raza",  Role = "Employee", Department = "Engineering",  ManagerId = saraId  },
+        new Employee { Id = usmanId, Email = "usman.ali@thinkschool.pk",   PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Usman Ali",   Role = "HR",       Department = "HR",           ManagerId = zaraId  },
+    };
+
+    var existingIds = db.Employees.Select(e => e.Id).ToHashSet();
+    foreach (var emp in seedEmployees)
+        if (!existingIds.Contains(emp.Id))
+            db.Employees.Add(emp);
+
+    // Seed leave balances for every employee
+    var allIds = seedEmployees.Select(e => e.Id).ToArray();
+    var leaveTypes = new[]
+    {
+        (LeaveType.Annual,    20),
+        (LeaveType.Sick,      10),
+        (LeaveType.Casual,    10),
+        (LeaveType.Maternity, 90),
+        (LeaveType.Paternity,  7),
+    };
+    foreach (var empId in allIds)
+    {
+        var existing = db.LeaveBalances.Where(b => b.EmployeeId == empId).Select(b => b.LeaveType).ToHashSet();
+        foreach (var (type, days) in leaveTypes)
+            if (!existing.Contains(type))
+                db.LeaveBalances.Add(new LeaveBalance(empId, type, days));
+    }
+
+    await db.SaveChangesAsync();
+}
+
 app.UseSwagger();
 app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Leave Management API v1"));
 
@@ -127,6 +179,7 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers.Append("Referrer-Policy", "no-referrer");
     ctx.Response.Headers.Append("X-Permitted-Cross-Domain-Policies", "none");
     ctx.Response.Headers.Append("Cache-Control", "no-store");
+    ctx.Response.Headers.Append("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     await next();
 });
 
@@ -136,41 +189,17 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapLeaveEndpoints();
 
-app.MapPost("/api/seed", async ([FromQuery] Guid? employeeId, LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db) =>
+// Employee directory — reads from DB so names and roles are always in sync
+app.MapGet("/api/v1/employees", async (LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db) =>
 {
-    var id = employeeId ?? Guid.Parse("3fa85f64-5717-4562-b3fc-2c963f66afa6");
-    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Annual, 20));
-    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Sick, 10));
-    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Casual, 10));
-    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Maternity, 90));
-    db.LeaveBalances.Add(new LeaveManagement.Leave.Domain.LeaveBalance(id, LeaveManagement.Leave.Domain.LeaveType.Paternity, 7));
-    await db.SaveChangesAsync();
-    return Results.Ok($"Seeded for {id}");
-});
+    var employees = await db.Employees.OrderBy(e => e.Name).ToListAsync();
+    return Results.Ok(employees.Select(e => new { id = e.Id.ToString(), e.Name, e.Role, e.ManagerId }));
+}).RequireAuthorization("AnyAppUser");
 
 if (enableDevAuth)
-{
-    app.MapPost("/api/dev/token", ([FromQuery] string role, [FromQuery] Guid userId) =>
-    {
-        string[] validRoles = ["Employee", "Manager", "HR"];
-        if (!validRoles.Contains(role))
-            return Results.BadRequest($"Invalid role. Valid values: {string.Join(", ", validRoles)}");
-
-        var claims = new[]
-        {
-            new Claim("oid", userId.ToString()),
-            new Claim(ClaimTypes.Role, role),
-        };
-        var key   = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(DevSecret));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var token = new JwtSecurityToken(
-            issuer:             DevIssuer,
-            audience:           DevAudience,
-            claims:             claims,
-            expires:            DateTime.UtcNow.AddHours(8),
-            signingCredentials: creds);
-        return Results.Ok(new { token = new JwtSecurityTokenHandler().WriteToken(token) });
-    }).AllowAnonymous();
-}
+    app.MapAuthEndpoints(DevIssuer, DevAudience, DevSecret);
 
 app.Run();
+
+// Needed for WebApplicationFactory<Program> in API integration tests
+public partial class Program { }

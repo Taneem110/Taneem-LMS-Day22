@@ -1,0 +1,5 @@
+<Project>
+  <!-- Override coverlet.collector's ReferencedPathMaps target with a no-op
+       to avoid WriteLinesToFile locking conflicts with VS Code's language server. -->
+  <Target Name="ReferencedPathMaps" />
+</Project>

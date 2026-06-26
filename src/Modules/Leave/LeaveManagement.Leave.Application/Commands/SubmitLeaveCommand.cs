@@ -6,7 +6,11 @@ namespace LeaveManagement.Leave.Application.Commands;
 
 public record SubmitLeaveCommand(Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate);
 
-public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outbox, IClock clock)
+public class SubmitLeaveCommandHandler(
+    ILeaveRepository     repository,
+    IOutbox              outbox,
+    IClock               clock,
+    IEmployeeRepository  employees)
 {
     public async Task<Guid> HandleAsync(SubmitLeaveCommand command, CancellationToken ct = default)
     {
@@ -21,17 +25,26 @@ public class SubmitLeaveCommandHandler(ILeaveRepository repository, IOutbox outb
         if (await repository.HasOverlappingLeaveAsync(command.EmployeeId, command.FromDate, command.ToDate, ct))
             throw new InvalidOperationException("This leave request overlaps with an existing request.");
 
-        var today = clock.Today();
+        // Resolve the designated approver from the employee's record
+        var employee          = await employees.GetByIdAsync(command.EmployeeId, ct);
+        var designatedManager = employee?.ManagerId;
 
+        var today        = clock.Today();
         var leaveRequest = LeaveRequest.Submit(
             command.EmployeeId,
             command.LeaveType,
             command.FromDate,
             command.ToDate,
             balance,
-            today);
+            today,
+            designatedManager);
 
         await repository.AddAsync(leaveRequest, ct);
+
+        // Top-of-chain employees (no manager) skip the manager approval stage
+        if (!designatedManager.HasValue)
+            leaveRequest.ApproveByManager(command.EmployeeId, "Auto-approved: no manager in hierarchy");
+
         await outbox.SaveAsync(leaveRequest.DomainEvents, ct);
         await repository.SaveChangesAsync(ct);
 
