@@ -150,11 +150,11 @@ public class LeaveWorkflowTests(ApiWebApplicationFactory factory)
 
         // Warm up JIT and middleware pipeline before measuring — without this the first
         // request compiles all the LINQ/EF code paths and blows the p99 budget.
-        for (var w = 0; w < 5; w++)
+        for (var w = 0; w < 10; w++)
             await client.GetAsync("/api/v1/leaves/pending?status=Submitted");
 
-        const int n = 100;
-        var timings = new long[n];
+        const int n = 200;
+        var timings = new long[n]; // n=200 so p99 = index 198 (2nd-worst), not a single-sample spike
         for (var i = 0; i < n; i++)
         {
             var sw = Stopwatch.StartNew();
