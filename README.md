@@ -1,6 +1,17 @@
-# LeaveManagement System
+# LeaveMS — Leave Management System
 
-A full-stack leave management application built with **.NET 10** and **Angular 21**, following clean architecture, CQRS, and event-driven patterns.
+A full-stack leave management portal built with **.NET 10** and **Angular 21**, following clean architecture, CQRS, and event-driven patterns. Deployed on **Azure Container Apps** (API) and **Azure Static Web Apps** (frontend).
+
+---
+
+## Live URLs
+
+| | URL |
+|---|---|
+| **Frontend** | https://brave-sky-0e711580f.7.azurestaticapps.net/login |
+| **Backend API** | https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io |
+| **Swagger** | https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io/swagger |
+| **Health Check** | https://lms-dev-api.bluestone-ca3d52ab.eastus.azurecontainerapps.io/health |
 
 ---
 
@@ -9,26 +20,32 @@ A full-stack leave management application built with **.NET 10** and **Angular 2
 | Layer | Technology |
 |---|---|
 | Backend API | .NET 10 Minimal APIs |
-| Architecture | Clean Architecture + CQRS (MediatR) |
-| ORM | Entity Framework Core 9 |
-| Database | SQLite (dev) |
+| Architecture | Clean Architecture + CQRS (no MediatR — direct handler injection) |
+| ORM | Entity Framework Core 10 |
+| Database | SQL Server (production) · SQLite (local dev) |
+| Caching | `IMemoryCache` with `CancellationChangeToken` invalidation |
 | Messaging | Azure Service Bus (outbox relay) |
-| Observability | OpenTelemetry + Serilog |
+| Observability | OpenTelemetry + Azure Monitor |
+| Auth | JWT Bearer — dev tokens + Azure Entra ID |
+| Rate Limiting | ASP.NET Core fixed-window rate limiter |
 | Frontend | Angular 21 (standalone components, signals) |
-| UI Library | Angular Material 18 |
-| Auth | JWT Bearer — dev login + real token flow |
+| UI Library | Angular Material |
+| Hosting | Azure Container Apps (API) · Azure Static Web Apps (UI) |
 
 ---
 
 ## Features
 
-- **Employee** — submit, withdraw, and cancel leave requests with real-time balance tracking
-- **Manager** — approve or reject submitted requests from a live queue
-- **HR** — final approval gate, full visibility across all employees
-- **Leave types** — Annual, Sick, Casual, Unpaid, Maternity (90 days), Paternity (7 days)
-- **Business rules** — 3-day advance notice for Annual/Unpaid, Casual capped at 3 days, weekend start/end blocked
-- **Notifications** — outbox pattern publishes domain events to Azure Service Bus topics
-- **Token lifecycle** — session expiry warning banner + auto-logout
+- **Employee** — submit, withdraw and cancel leave requests; real-time balance tracking
+- **Manager** — approve or reject submitted requests from a live pending queue
+- **HR** — final approval gate; full visibility across all employees
+- **Leave types** — Annual (30d), Sick (15d), Casual (10d), Unpaid, Maternity (90d), Paternity (7d)
+- **Business rules** — 3-day advance notice for Annual/Unpaid · Casual capped at 3 days · weekends blocked · past dates blocked · overlap detection · balance check
+- **Caching** — read endpoints cached with 30–60 s TTL; all mutations invalidate the cache atomically via `LeaveCacheInvalidator`
+- **In-app notifications** — managers notified on new submissions; HR notified on manager approval; persisted to `localStorage` per user
+- **Outbox pattern** — domain events published to Azure Service Bus with at-least-once delivery guarantee
+- **Token lifecycle** — session expiry banner + auto-logout
+- **Security** — OWASP headers, rate limiting on login, 1 MB body cap, no `Server` header
 
 ---
 
@@ -37,19 +54,28 @@ A full-stack leave management application built with **.NET 10** and **Angular 2
 ```
 LeaveManagement/
 ├── src/
-│   ├── Core/
-│   │   ├── LeaveManagement.Domain/        # Entities, domain events, value objects
-│   │   └── LeaveManagement.Application/   # CQRS commands/queries, validators
-│   ├── Infrastructure/
-│   │   ├── LeaveManagement.Persistence/   # EF Core DbContext, repositories
-│   │   └── LeaveManagement.Infrastructure/ # Service Bus, outbox relay, email
-│   └── Host/
-│       └── LeaveManagement.Api/           # Minimal API endpoints, middleware
-└── lms-ui/                                # Angular 21 frontend
+│   ├── Host/
+│   │   └── LeaveManagement.Api/           # Minimal API host, middleware, seeding
+│   └── Modules/
+│       ├── Leave/
+│       │   ├── LeaveManagement.Leave.Domain/         # Entities, domain events, business rules
+│       │   ├── LeaveManagement.Leave.Application/    # CQRS command/query handlers
+│       │   └── LeaveManagement.Leave.Infrastructure/ # EF Core, repositories
+│       ├── Approval/
+│       │   └── LeaveManagement.Approval.Infrastructure/
+│       ├── Notifications/
+│       │   └── LeaveManagement.Notifications.Infrastructure/
+│       └── Shared/
+│           └── LeaveManagement.Shared.Infrastructure/ # Outbox, Service Bus relay
+├── tests/
+│   ├── LeaveManagement.Tests.Unit/        # Domain logic tests
+│   ├── LeaveManagement.Tests.Integration/ # EF Core / repository tests (SQLite in-memory)
+│   └── LeaveManagement.Tests.Api/        # End-to-end API tests (WebApplicationFactory)
+└── lms-ui/                               # Angular 21 frontend
     └── src/app/
-        ├── core/                          # Auth, leave, employee, toast services
-        ├── features/                      # Dashboard, Leaves, Balances, Approvals
-        └── shared/                        # Skeleton loader, shared components
+        ├── core/                         # Auth, leave, employee, notification, toast services
+        ├── features/                     # Dashboard, Leaves, Balances, Approvals, HR
+        └── shared/                       # Skeleton loader, layout components
 ```
 
 ---
@@ -60,24 +86,18 @@ LeaveManagement/
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org)
-- Angular CLI 21: `npm install -g @angular/cli`
+- Angular CLI: `npm install -g @angular/cli`
 
 ### Backend
 
 ```bash
 cd src/Host/LeaveManagement.Api
 dotnet run
-# API available at https://localhost:5001
+# API at https://localhost:5001
+# Swagger at https://localhost:5001/swagger
 ```
 
-On first run the SQLite database is created automatically via EF Core migrations.
-
-Seed dev data (employees + leave balances):
-
-```bash
-# Seed employees and leave balances
-curl -X POST https://localhost:5001/api/dev/seed
-```
+On first run the SQLite database is created automatically and seeded with demo employees and leave balances. No manual migration step required.
 
 ### Frontend
 
@@ -85,62 +105,221 @@ curl -X POST https://localhost:5001/api/dev/seed
 cd lms-ui
 npm install
 ng serve
-# App available at http://localhost:4200
+# App at http://localhost:4200
 ```
 
 The Angular dev server proxies all `/api` requests to `https://localhost:5001` via `proxy.conf.json`.
 
 ---
 
-## Dev Login Credentials
+## Demo Accounts
 
-| Role | Email | Password |
+> All demo accounts, their roles, and the full org hierarchy (who reports to whom) are displayed directly on the **login page** of the app. Click any row to auto-fill the credentials — no copy-pasting needed.
+
+All accounts use password **`ThinkSchool@123`**
+
+| Name | Email | Role |
 |---|---|---|
-| Employee | ahmed.raza@thinkschool.pk | ThinkSchool@123 |
-| Manager | sara.khan@thinkschool.pk | ThinkSchool@123 |
-| HR | usman.ali@thinkschool.pk | ThinkSchool@123 |
+| Zara Ahmed | zara.ahmed@thinkschool.pk | Manager (Director — no manager above) |
+| Sara Khan | sara.khan@thinkschool.pk | Manager |
+| Ali Hassan | ali.hassan@thinkschool.pk | Manager |
+| Ahmed Raza | ahmed.raza@thinkschool.pk | Employee |
+| Usman Ali | usman.ali@thinkschool.pk | HR |
 
 ---
 
 ## API Overview
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/v1/leaves` | Submit a leave request |
-| `GET` | `/api/v1/leaves/my` | List my leave requests |
-| `PATCH` | `/api/v1/leaves/{id}/withdraw` | Withdraw a pending request |
-| `PATCH` | `/api/v1/leaves/{id}/cancel` | Cancel an approved request |
-| `GET` | `/api/v1/leaves/pending/manager` | Manager approval queue |
-| `GET` | `/api/v1/leaves/pending/hr` | HR approval queue |
-| `POST` | `/api/v1/leaves/{id}/manager-approve` | Manager approve |
-| `POST` | `/api/v1/leaves/{id}/manager-reject` | Manager reject |
-| `POST` | `/api/v1/leaves/{id}/hr-approve` | HR approve |
-| `POST` | `/api/v1/leaves/{id}/hr-reject` | HR reject |
-| `GET` | `/api/v1/balances/my` | My leave balances |
-| `GET` | `/api/v1/employees` | Employee directory |
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/login` | Public | Get a dev JWT token |
+| `POST` | `/api/v1/leaves` | Employee | Submit a leave request |
+| `GET` | `/api/v1/leaves/{employeeId}` | Employee/Manager/HR | List leaves for employee |
+| `GET` | `/api/v1/leaves/{employeeId}/balance` | Employee/Manager/HR | Leave balances |
+| `GET` | `/api/v1/leaves/pending?status=Submitted` | Manager/HR | Pending approval queue |
+| `GET` | `/api/v1/leaves/all` | Manager/HR | All leaves (paginated) |
+| `PATCH` | `/api/v1/leaves/{id}/withdraw` | Employee | Withdraw a pending request |
+| `PATCH` | `/api/v1/leaves/{id}/cancel` | Employee | Cancel an approved request |
+| `PATCH` | `/api/v1/leaves/{id}/manager-approve` | Manager | Manager approval |
+| `PATCH` | `/api/v1/leaves/{id}/manager-reject` | Manager | Manager rejection |
+| `PATCH` | `/api/v1/leaves/{id}/hr-approve` | HR | HR final approval |
+| `PATCH` | `/api/v1/leaves/{id}/hr-reject` | HR | HR rejection |
+| `GET` | `/api/v1/employees` | Any | Employee directory |
+| `GET` | `/health` | Public | Health check |
 
-All endpoints require `Authorization: Bearer <token>` except the dev token endpoint.
+All protected endpoints require `Authorization: Bearer <token>`.
+
+---
+
+## Approval & Rejection Flow
+
+### Leave Status State Machine
+
+```
+                        ┌─────────────┐
+                        │  Submitted  │──────────────────────────┐
+                        └──────┬──────┘                          │
+                               │                                  │ Employee withdraws
+               ┌───────────────┼───────────────┐                 │
+               │ Manager       │               │ Manager          ▼
+               │ approves      │               │ rejects    ┌───────────┐
+               ▼               │               ▼            │ Withdrawn │
+      ┌─────────────────┐      │     ┌──────────────────┐   └───────────┘
+      │ ManagerApproved │      │     │ ManagerRejected  │
+      └────────┬────────┘      │     └──────────────────┘
+               │               │
+               │               │ Employee withdraws
+    ┌──────────┼──────────┐    │
+    │ HR       │          │ HR └──────────────────────────► Withdrawn
+    │ approves │          │ rejects
+    ▼          │          ▼
+┌────────────┐ │  ┌─────────────┐
+│ HrApproved │ │  │  HrRejected │
+└─────┬──────┘ │  └─────────────┘
+      │        │
+      │ Employee cancels (before leave starts)
+      ▼
+┌───────────┐
+│ Cancelled │
+└───────────┘
+```
+
+---
+
+### Step-by-Step Flow
+
+#### Step 1 — Employee Submits a Request
+
+The employee fills in the leave type, start date, and end date and clicks **Submit**.
+
+**Frontend validations (before API call):**
+- Both dates are required
+- End date must be on or after start date
+- Dates are enforced in the calendar picker (no weekends, 3-day notice for Annual/Unpaid)
+- Casual cannot exceed 3 working days; Paternity 7 calendar days; Maternity 90 calendar days
+
+**Backend validations (domain layer):**
+- Leave cannot start in the past
+- Annual and Unpaid require at least 3 working days advance notice
+- Leave cannot start or end on a weekend (except Maternity/Paternity)
+- A single request cannot span more than 30 calendar days (except Maternity/Paternity)
+- No overlapping leave request can already exist for the same period
+- No active leave of the same type can already be pending
+- Employee must have sufficient leave balance (Unpaid is exempt)
+
+On success the request is saved with status **`Submitted`** and a `LeaveSubmitted` domain event is published to the outbox.
+
+> **Special case — Director with no manager:** If the employee has no `DesignatedManagerId` (e.g. Zara Ahmed), the manager approval stage is skipped automatically and the request jumps straight to **`ManagerApproved`**, waiting only for HR.
+
+---
+
+#### Step 2 — Manager Reviews the Request
+
+The designated manager logs in and opens **Approvals → Pending Requests**. They see only the requests from their direct reports.
+
+**Approve**
+- Manager clicks **Approve** and optionally adds a comment
+- Status moves to **`ManagerApproved`**
+- A `ManagerApproved` domain event is raised and relayed to Azure Service Bus
+- HR is notified in-app that a request is awaiting their review
+- The request disappears from the manager queue and appears in the HR queue
+
+**Reject**
+- Manager clicks **Reject** and must provide a rejection reason (required)
+- Status moves to **`ManagerRejected``**
+- The rejection reason is stored on the request and shown to the employee
+- Leave balance is **not** deducted
+
+**Guard rules enforced on the backend:**
+- A manager cannot approve or reject their own leave request
+- Only the designated manager (the employee's direct line manager) can action the request — any other manager gets a 403
+
+---
+
+#### Step 3 — HR Reviews the Manager-Approved Request
+
+HR logs in and opens **Approvals → HR Queue**. They see all `ManagerApproved` requests across the organisation.
+
+**Approve**
+- HR clicks **Approve** with an optional comment
+- Status moves to **`HrApproved`**
+- The leave balance is **deducted** at this point (working days for most types; calendar days for Maternity/Paternity)
+- A `HrApproved` domain event is raised
+- The employee sees the request as **Approved** in their leave list
+
+**Reject**
+- HR clicks **Reject** with a mandatory reason
+- Status moves to **`HrRejected`**
+- Leave balance is **not** deducted
+- The rejection reason is visible to the employee
+
+---
+
+#### Step 4 — Employee Post-Approval Actions
+
+| Action | When allowed | Effect |
+|---|---|---|
+| **Withdraw** | Status is `Submitted` or `ManagerApproved` | Status → `Withdrawn`; no balance change |
+| **Cancel** | Status is `HrApproved` and cancellation date is before leave start | Status → `Cancelled`; balance **restored** |
+
+---
+
+### Domain Events Published
+
+Every state transition raises a domain event that is persisted in the outbox and relayed to Azure Service Bus:
+
+| Event | Trigger |
+|---|---|
+| `LeaveSubmitted` | Employee submits a request |
+| `ManagerApproved` | Manager approves |
+| `ManagerRejected` | Manager rejects |
+| `HrApproved` | HR approves (balance deducted) |
+| `HrRejected` | HR rejects |
+| `LeaveWithdrawn` | Employee withdraws |
+| `LeaveCancelled` | Employee cancels an approved request |
+
+---
+
+### Org Hierarchy and Approval Routing
+
+```
+Zara Ahmed  (Manager / Director)  ← no manager above; her requests auto-skip manager stage
+    │
+    ├── Sara Khan  (Manager)       ← Zara is Sara's designated approver
+    │       │
+    │       ├── Ali Hassan  (Manager)   ← Sara is Ali's designated approver
+    │       │
+    │       └── Ahmed Raza  (Employee)  ← Sara is Ahmed's designated approver
+    │
+    └── Usman Ali  (HR)            ← Zara is Usman's designated approver
+```
+
+When an employee submits a request, the `DesignatedManagerId` is resolved from their `ManagerId` field and stamped onto the leave request at submission time. This means manager reassignments after submission do not affect in-flight requests.
 
 ---
 
 ## Architecture Highlights
 
-**CQRS with MediatR** — every use case is a discrete command or query handler. The API layer is thin; all business logic lives in the Application layer.
+**CQRS without MediatR** — each use case is a discrete command or query handler registered directly in DI. The API layer is thin; all business logic lives in the Application and Domain layers.
 
-**Outbox pattern** — domain events (e.g. `LeaveApproved`) are persisted in the same transaction as the aggregate change and then relayed to Azure Service Bus by a background `OutboxRelay` hosted service. This guarantees at-least-once delivery.
+**Modular monolith** — Leave, Approval, and Notifications are separate modules with their own DbContext and application layer. They share infrastructure only through the outbox.
 
-**Clean Architecture** — the Domain layer has zero infrastructure dependencies. EF Core and Service Bus implementations are in the Infrastructure layer and injected via interfaces.
+**Outbox pattern** — domain events (e.g. `LeaveSubmitted`, `ManagerApproved`) are persisted in the same DB transaction as the aggregate and relayed to Azure Service Bus by a background `OutboxRelay` hosted service, guaranteeing at-least-once delivery.
 
-**Angular Signals** — the frontend uses Angular 21's signal-based reactivity (`signal()`, `computed()`, `effect()`) throughout, with no NgRx or BehaviorSubject.
+**Cache invalidation** — `LeaveCacheInvalidator` (singleton) holds a `CancellationTokenSource`. All read cache entries register `GetChangeToken()`. Any mutation calls `Invalidate()`, which cancels the token and atomically evicts all cached entries.
+
+**Angular Signals** — the frontend uses Angular 21's signal-based reactivity (`signal()`, `computed()`) throughout, with no NgRx or RxJS `BehaviorSubject`.
 
 ---
 
 ## Running Tests
 
 ```bash
-# Backend unit + integration tests
+# All tests (unit + integration + API)
 dotnet test
 
-# Frontend
-cd lms-ui && ng test
+# With coverage
+dotnet test --collect:"XPlat Code Coverage"
 ```
+
+83 tests total — 27 unit, 22 integration, 34 API (end-to-end via `WebApplicationFactory`).

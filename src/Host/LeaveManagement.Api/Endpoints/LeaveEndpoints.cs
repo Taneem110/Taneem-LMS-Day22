@@ -1,5 +1,6 @@
 using LeaveManagement.Leave.Domain;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using LeaveManagement.Leave.Application.Commands;
 using LeaveManagement.Leave.Application.Interfaces;
 using LeaveManagement.Leave.Application.Queries;
@@ -11,6 +12,9 @@ public static class LeaveEndpoints
 {
     public static void MapLeaveEndpoints(this WebApplication app)
     {
+        // Singleton resolved once; lambdas close over it so GetChangeToken() is called per-request.
+        var invalidator = app.Services.GetRequiredService<LeaveCacheInvalidator>();
+
         var g = app.MapGroup("/api/v1/leaves").WithTags("Leave").RequireAuthorization("AnyAppUser");
 
         // ── Employee endpoints ────────────────────────────────────────────────
@@ -22,11 +26,12 @@ public static class LeaveEndpoints
 
             var id = await handler.HandleAsync(new SubmitLeaveCommand(
                 employeeId.Value, req.LeaveType, req.FromDate, req.ToDate));
+            invalidator.Invalidate();
             return Results.Created($"/api/v1/leaves/{id}/detail", id);
         });
 
         // Manager/HR: list requests with a given status, paginated (managers scoped to their direct reports)
-        g.MapGet("/pending", async (HttpContext ctx, [FromQuery] string status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo) =>
+        g.MapGet("/pending", async (HttpContext ctx, [FromQuery] string status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo, [FromServices] IMemoryCache cache) =>
         {
             if (!ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR")) return Results.Forbid();
             if (!Enum.TryParse<LeaveManagement.Leave.Domain.LeaveStatus>(status, ignoreCase: true, out var s))
@@ -39,18 +44,20 @@ public static class LeaveEndpoints
             if (ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR"))
                 managerId = CallerObjectId(ctx);
 
-            var (items, total) = await repo.ListByStatusPagedAsync(s, p, ps, managerId);
-            return Results.Ok(new
+            var key = $"pending:{s}:{managerId}:{p}:{ps}";
+            if (!cache.TryGetValue(key, out object? cached))
             {
-                items    = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)),
-                total,
-                page     = p,
-                pageSize = ps,
-            });
+                var (items, total) = await repo.ListByStatusPagedAsync(s, p, ps, managerId);
+                cached = new { items = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)), total, page = p, pageSize = ps };
+                cache.Set(key, cached, new MemoryCacheEntryOptions()
+                    .SetAbsoluteExpiration(TimeSpan.FromSeconds(30))
+                    .AddExpirationToken(invalidator.GetChangeToken()));
+            }
+            return Results.Ok(cached);
         });
 
         // Manager/HR: all leaves regardless of employee, optional status filter, paginated
-        g.MapGet("/all", async (HttpContext ctx, [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo) =>
+        g.MapGet("/all", async (HttpContext ctx, [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo, [FromServices] IMemoryCache cache) =>
         {
             if (!ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR")) return Results.Forbid();
 
@@ -65,17 +72,19 @@ public static class LeaveEndpoints
             var p  = Math.Max(1, page ?? 1);
             var ps = Math.Clamp(pageSize ?? 20, 1, 100);
 
-            var (items, total) = await repo.ListAllPagedAsync(parsedStatus, p, ps);
-            return Results.Ok(new
+            var key = $"all:{parsedStatus}:{p}:{ps}";
+            if (!cache.TryGetValue(key, out object? cached))
             {
-                items    = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)),
-                total,
-                page     = p,
-                pageSize = ps,
-            });
+                var (items, total) = await repo.ListAllPagedAsync(parsedStatus, p, ps);
+                cached = new { items = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)), total, page = p, pageSize = ps };
+                cache.Set(key, cached, new MemoryCacheEntryOptions()
+                    .SetAbsoluteExpiration(TimeSpan.FromSeconds(30))
+                    .AddExpirationToken(invalidator.GetChangeToken()));
+            }
+            return Results.Ok(cached);
         });
 
-        g.MapGet("/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, [FromQuery] string? status, [FromServices] GetLeaveRequestsQueryHandler handler) =>
+        g.MapGet("/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, [FromQuery] string? status, [FromServices] GetLeaveRequestsQueryHandler handler, [FromServices] IMemoryCache cache) =>
         {
             if (!CanAccessEmployee(ctx, employeeId)) return Results.Forbid();
 
@@ -92,8 +101,15 @@ public static class LeaveEndpoints
                 }
                 parsedStatus = s;
             }
-            var result = await handler.HandleAsync(new GetLeaveRequestsQuery(employeeId, parsedStatus));
-            return Results.Ok(result);
+            var key = $"leaves:{employeeId}:{parsedStatus}";
+            if (!cache.TryGetValue(key, out object? cached))
+            {
+                cached = await handler.HandleAsync(new GetLeaveRequestsQuery(employeeId, parsedStatus));
+                cache.Set(key, cached, new MemoryCacheEntryOptions()
+                    .SetAbsoluteExpiration(TimeSpan.FromSeconds(30))
+                    .AddExpirationToken(invalidator.GetChangeToken()));
+            }
+            return Results.Ok(cached);
         });
 
         g.MapGet("/{id:guid}/detail", async (Guid id, [FromServices] GetLeaveRequestByIdQueryHandler handler) =>
@@ -102,12 +118,19 @@ public static class LeaveEndpoints
             return result is null ? Results.NotFound() : Results.Ok(result);
         });
 
-        g.MapGet("/{employeeId:guid}/balance", async (Guid employeeId, HttpContext ctx, [FromServices] GetLeaveBalancesQueryHandler handler) =>
+        g.MapGet("/{employeeId:guid}/balance", async (Guid employeeId, HttpContext ctx, [FromServices] GetLeaveBalancesQueryHandler handler, [FromServices] IMemoryCache cache) =>
         {
             if (!CanAccessEmployee(ctx, employeeId)) return Results.Forbid();
 
-            var result = await handler.HandleAsync(new GetLeaveBalancesQuery(employeeId));
-            return Results.Ok(result);
+            var key = $"balance:{employeeId}";
+            if (!cache.TryGetValue(key, out object? cached))
+            {
+                cached = await handler.HandleAsync(new GetLeaveBalancesQuery(employeeId));
+                cache.Set(key, cached, new MemoryCacheEntryOptions()
+                    .SetAbsoluteExpiration(TimeSpan.FromMinutes(1))
+                    .AddExpirationToken(invalidator.GetChangeToken()));
+            }
+            return Results.Ok(cached);
         });
 
         g.MapPatch("/{id:guid}/withdraw", async (Guid id, HttpContext ctx, [FromServices] WithdrawLeaveCommandHandler handler, [FromServices] GetLeaveRequestByIdQueryHandler query) =>
@@ -120,6 +143,7 @@ public static class LeaveEndpoints
             if (leave.EmployeeId != callerId) return Results.Forbid();
 
             await handler.HandleAsync(new WithdrawLeaveCommand(id));
+            invalidator.Invalidate();
             return Results.NoContent();
         });
 
@@ -133,6 +157,7 @@ public static class LeaveEndpoints
             if (leave.EmployeeId != callerId) return Results.Forbid();
 
             await handler.HandleAsync(new CancelLeaveCommand(id, req.CancelledOn));
+            invalidator.Invalidate();
             return Results.NoContent();
         });
 
@@ -153,6 +178,7 @@ public static class LeaveEndpoints
                 statusCode: 403, title: "Forbidden");
 
             await handler.HandleAsync(new ApproveByManagerCommand(id, managerId.Value, req.Comment));
+            invalidator.Invalidate();
             return Results.NoContent();
         }).RequireAuthorization("ManagerOnly");
 
@@ -171,6 +197,7 @@ public static class LeaveEndpoints
                 statusCode: 403, title: "Forbidden");
 
             await handler.HandleAsync(new RejectByManagerCommand(id, managerId.Value, req.Reason));
+            invalidator.Invalidate();
             return Results.NoContent();
         }).RequireAuthorization("ManagerOnly");
 
@@ -182,6 +209,7 @@ public static class LeaveEndpoints
             if (hrId is null) return Results.Unauthorized();
 
             await handler.HandleAsync(new ApproveByHrCommand(id, hrId.Value, req.Comment));
+            invalidator.Invalidate();
             return Results.NoContent();
         }).RequireAuthorization("HrOnly");
 
@@ -191,6 +219,7 @@ public static class LeaveEndpoints
             if (hrId is null) return Results.Unauthorized();
 
             await handler.HandleAsync(new RejectByHrCommand(id, hrId.Value, req.Reason));
+            invalidator.Invalidate();
             return Results.NoContent();
         }).RequireAuthorization("HrOnly");
     }

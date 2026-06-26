@@ -1,4 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
+using Microsoft.Extensions.Caching.Memory;
+using LeaveManagement.Api;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -138,6 +140,8 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<LeaveCacheInvalidator>();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
@@ -248,8 +252,8 @@ var app = builder.Build();
         var allIds = seedEmployees.Select(e => e.Id).ToArray();
         var leaveTypes = new[]
         {
-            (LeaveType.Annual,    20),
-            (LeaveType.Sick,      10),
+            (LeaveType.Annual,    30),
+            (LeaveType.Sick,      15),
             (LeaveType.Casual,    10),
             (LeaveType.Maternity, 90),
             (LeaveType.Paternity,  7),
@@ -293,10 +297,15 @@ app.UseAuthorization();
 app.MapLeaveEndpoints();
 
 // Employee directory — reads from DB so names and roles are always in sync
-app.MapGet("/api/v1/employees", async (LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db) =>
+app.MapGet("/api/v1/employees", async (LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext db, IMemoryCache cache) =>
 {
-    var employees = await db.Employees.OrderBy(e => e.Name).ToListAsync();
-    return Results.Ok(employees.Select(e => new { id = e.Id.ToString(), e.Name, e.Role, e.ManagerId }));
+    if (!cache.TryGetValue("employees", out object? cached))
+    {
+        var employees = await db.Employees.OrderBy(e => e.Name).ToListAsync();
+        cached = employees.Select(e => new { id = e.Id.ToString(), e.Name, e.Role, e.ManagerId }).ToList();
+        cache.Set("employees", cached, TimeSpan.FromMinutes(5));
+    }
+    return Results.Ok(cached);
 }).RequireAuthorization("AnyAppUser");
 
 app.MapHealthChecks("/health").AllowAnonymous();

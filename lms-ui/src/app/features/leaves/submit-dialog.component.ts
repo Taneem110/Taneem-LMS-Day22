@@ -104,6 +104,12 @@ export class SubmitDialogComponent {
     if (this.toDate < this.fromDate) {
       this.error.set('End date must be on or after start date.'); return;
     }
+    const opt  = this.selectedOption();
+    const days = this.calcDays();
+    if (opt?.maxDays && days > opt.maxDays) {
+      const unit = (opt.value === 'Maternity' || opt.value === 'Paternity') ? 'calendar days' : 'working days';
+      this.error.set(`${opt.label} leave cannot exceed ${opt.maxDays} ${unit}.`); return;
+    }
     this.loading.set(true);
     this.error.set('');
     this.svc.submit({
