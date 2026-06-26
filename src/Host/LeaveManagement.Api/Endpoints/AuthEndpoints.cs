@@ -49,7 +49,7 @@ public static class AuthEndpoints
                 signingCredentials: creds);
 
             return Results.Ok(new { token = new JwtSecurityTokenHandler().WriteToken(token) });
-        }).AllowAnonymous();
+        }).AllowAnonymous().RequireRateLimiting("login");
     }
 }
 

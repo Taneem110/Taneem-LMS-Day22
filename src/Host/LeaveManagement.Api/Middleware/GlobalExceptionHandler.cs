@@ -4,33 +4,31 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace LeaveManagement.Api.Middleware;
 
-public class GlobalExceptionHandler : IExceptionHandler
+public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
         var (status, title) = exception switch
         {
-            InvalidOperationException                   => (StatusCodes.Status400BadRequest,          "Bad Request"),
-            KeyNotFoundException                        => (StatusCodes.Status404NotFound,            "Not Found"),
-            JsonException                               => (StatusCodes.Status400BadRequest,          "Invalid Request Body"),
-            FormatException                             => (StatusCodes.Status400BadRequest,          "Invalid Format"),
-            // Minimal-API model binding throws BadHttpRequestException for malformed bodies.
-            // Use the status code it already carries (400 for malformed JSON, etc.) rather
-            // than letting it fall through to 500.
-            Microsoft.AspNetCore.Http.BadHttpRequestException bad => (bad.StatusCode,                "Bad Request"),
-            _                                           => (StatusCodes.Status500InternalServerError, "Internal Server Error")
+            InvalidOperationException                                      => (StatusCodes.Status400BadRequest,          "Bad Request"),
+            KeyNotFoundException                                           => (StatusCodes.Status404NotFound,            "Not Found"),
+            JsonException                                                  => (StatusCodes.Status400BadRequest,          "Invalid Request Body"),
+            FormatException                                                => (StatusCodes.Status400BadRequest,          "Invalid Format"),
+            Microsoft.AspNetCore.Http.BadHttpRequestException bad         => (bad.StatusCode,                           "Bad Request"),
+            _                                                              => (StatusCodes.Status500InternalServerError, "Internal Server Error")
         };
 
-        var detail = exception.InnerException is not null
-            ? $"{exception.Message} → {exception.InnerException.Message}"
-            : exception.Message;
+        if (status >= 500)
+            logger.LogError(exception, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
+        else
+            logger.LogWarning("Client error {Status} on {Method} {Path}: {Message}", status, context.Request.Method, context.Request.Path, exception.Message);
 
-        var problem = new ProblemDetails
-        {
-            Status = status,
-            Title  = title,
-            Detail = detail
-        };
+        // Domain messages are safe to surface for 4xx. Never expose internals for 5xx.
+        var detail = status < 500
+            ? exception.Message
+            : "An unexpected error occurred. Please try again later.";
+
+        var problem = new ProblemDetails { Status = status, Title = title, Detail = detail };
 
         context.Response.StatusCode = status;
         await context.Response.WriteAsJsonAsync(problem, ct);

@@ -1,0 +1,91 @@
+<div class="page">
+  <div class="page-header">
+    <div class="page-title">
+      <h2>Good {{ timeOfDay() }}, {{ firstName() }}</h2>
+      <p>Here's a summary of your leave activity</p>
+    </div>
+    <button class="btn-primary" mat-flat-button (click)="openSubmit()">
+      <mat-icon>add</mat-icon> New Request
+    </button>
+  </div>
+
+  <!-- Stat cards -->
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#dbeafe">
+        <mat-icon style="color:#2563eb">event_note</mat-icon>
+      </div>
+      <div class="stat-body">
+        <div class="stat-value">{{ totalRequests() }}</div>
+        <div class="stat-label">Total Requests</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#fef3c7">
+        <mat-icon style="color:#d97706">hourglass_top</mat-icon>
+      </div>
+      <div class="stat-body">
+        <div class="stat-value">{{ pendingCount() }}</div>
+        <div class="stat-label">Pending Approval</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#dcfce7">
+        <mat-icon style="color:#16a34a">check_circle</mat-icon>
+      </div>
+      <div class="stat-body">
+        <div class="stat-value">{{ approvedCount() }}</div>
+        <div class="stat-label">Approved</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#ede9fe">
+        <mat-icon style="color:#7c3aed">account_balance_wallet</mat-icon>
+      </div>
+      <div class="stat-body">
+        <div class="stat-value">{{ annualBalance() }}</div>
+        <div class="stat-label">Annual Days Left</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent leaves -->
+  <div class="table-card">
+    <div class="table-header">
+      <h3>Recent Leave Requests</h3>
+      <a routerLink="/leaves" mat-button style="font-size:13px">View all</a>
+    </div>
+
+    @if (loading()) {
+      <app-skeleton type="table" [rows]="5" />
+    } @else if (recent().length === 0) {
+      <div class="empty-state">
+        <mat-icon>event_busy</mat-icon>
+        <p>No leave requests yet. Submit your first one!</p>
+      </div>
+    } @else {
+      <table style="width:100%;border-collapse:collapse">
+        <thead>
+          <tr>
+            <th class="th">Type</th>
+            <th class="th">From</th>
+            <th class="th">To</th>
+            <th class="th">Days</th>
+            <th class="th">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of recent(); track r.id) {
+            <tr class="tr">
+              <td class="td"><strong>{{ r.leaveType }}</strong></td>
+              <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
+              <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
+              <td class="td">{{ r.totalDays }}d</td>
+              <td class="td"><span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+</div>

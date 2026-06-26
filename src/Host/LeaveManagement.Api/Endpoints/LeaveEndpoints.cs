@@ -22,30 +22,35 @@ public static class LeaveEndpoints
 
             var id = await handler.HandleAsync(new SubmitLeaveCommand(
                 employeeId.Value, req.LeaveType, req.FromDate, req.ToDate));
-            return Results.Ok(id);
+            return Results.Created($"/api/v1/leaves/{id}/detail", id);
         });
 
-        // Manager/HR: list all requests with a given status (managers scoped to their direct reports)
-        g.MapGet("/pending", async (HttpContext ctx, [FromQuery] string status, [FromServices] ILeaveRepository repo) =>
+        // Manager/HR: list requests with a given status, paginated (managers scoped to their direct reports)
+        g.MapGet("/pending", async (HttpContext ctx, [FromQuery] string status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo) =>
         {
             if (!ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR")) return Results.Forbid();
             if (!Enum.TryParse<LeaveManagement.Leave.Domain.LeaveStatus>(status, ignoreCase: true, out var s))
                 return Results.BadRequest($"Invalid status '{status}'.");
 
-            var items = await repo.ListByStatusAsync(s);
+            var p  = Math.Max(1, page ?? 1);
+            var ps = Math.Clamp(pageSize ?? 20, 1, 100);
 
-            // Managers only see leaves they are designated to approve
+            Guid? managerId = null;
             if (ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR"))
-            {
-                var managerId = CallerObjectId(ctx);
-                items = items.Where(r => r.DesignatedManagerId == managerId).ToList();
-            }
+                managerId = CallerObjectId(ctx);
 
-            return Results.Ok(items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)));
+            var (items, total) = await repo.ListByStatusPagedAsync(s, p, ps, managerId);
+            return Results.Ok(new
+            {
+                items    = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)),
+                total,
+                page     = p,
+                pageSize = ps,
+            });
         });
 
-        // Manager/HR: all leaves regardless of employee, optional status filter
-        g.MapGet("/all", async (HttpContext ctx, [FromQuery] string? status, [FromServices] ILeaveRepository repo) =>
+        // Manager/HR: all leaves regardless of employee, optional status filter, paginated
+        g.MapGet("/all", async (HttpContext ctx, [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo) =>
         {
             if (!ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR")) return Results.Forbid();
 
@@ -57,8 +62,17 @@ public static class LeaveEndpoints
                 parsedStatus = s;
             }
 
-            var items = await repo.ListAllAsync(parsedStatus);
-            return Results.Ok(items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)));
+            var p  = Math.Max(1, page ?? 1);
+            var ps = Math.Clamp(pageSize ?? 20, 1, 100);
+
+            var (items, total) = await repo.ListAllPagedAsync(parsedStatus, p, ps);
+            return Results.Ok(new
+            {
+                items    = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)),
+                total,
+                page     = p,
+                pageSize = ps,
+            });
         });
 
         g.MapGet("/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, [FromQuery] string? status, [FromServices] GetLeaveRequestsQueryHandler handler) =>

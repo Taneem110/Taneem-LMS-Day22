@@ -10,6 +10,8 @@ public interface ILeaveRepository
     Task<List<LeaveRequest>> ListByEmployeeAsync(Guid employeeId, LeaveStatus? status = null, CancellationToken ct = default);
     Task<List<LeaveRequest>> ListByStatusAsync(LeaveStatus status, CancellationToken ct = default);
     Task<List<LeaveRequest>> ListAllAsync(LeaveStatus? status = null, CancellationToken ct = default);
+    Task<(List<LeaveRequest> Items, int Total)> ListByStatusPagedAsync(LeaveStatus status, int page, int pageSize, Guid? managerId = null, CancellationToken ct = default);
+    Task<(List<LeaveRequest> Items, int Total)> ListAllPagedAsync(LeaveStatus? status, int page, int pageSize, CancellationToken ct = default);
     Task<bool> HasOverlappingLeaveAsync(Guid employeeId, DateOnly fromDate, DateOnly toDate, CancellationToken ct = default);
     Task<bool> HasActiveLeaveOfTypeAsync(Guid employeeId, LeaveType leaveType, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);

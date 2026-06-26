@@ -1,0 +1,18 @@
+.btn-outline { display:flex; align-items:center; gap:6px; border:1px solid var(--border); background:white; border-radius:8px; padding:6px 16px; font-size:13px; font-weight:600; color:var(--text-secondary); cursor:pointer; transition:.15s; mat-icon { font-size:16px; } &:hover { background:#f8fafc; } }
+.filter-bar { display:flex; gap:16px; margin-bottom:20px; flex-wrap:wrap; align-items:flex-end; }
+.filter-group { display:flex; flex-direction:column; gap:6px; label { font-size:11px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.5px; } }
+.filter-group select { border:1px solid var(--border); border-radius:8px; padding:7px 12px; font-size:13px; background:white; color:var(--text-primary); cursor:pointer; outline:none; &:focus { border-color:#2563eb; } }
+.search-group { flex:1; min-width:200px; }
+.search-wrap { display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:8px; padding:7px 12px; background:white; &:focus-within { border-color:#2563eb; } mat-icon { font-size:18px; color:var(--text-secondary); } input { border:none; outline:none; font-size:13px; flex:1; background:transparent; color:var(--text-primary); } }
+.th { text-align:left; padding:10px 20px; font-size:11px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid var(--border); }
+.td { padding:12px 20px; font-size:13px; border-bottom:1px solid var(--border); }
+.tr:last-child .td { border-bottom:none; }
+.tr:hover { background:#f8faff; }
+.emp-cell   { display:flex; align-items:center; gap:10px; }
+.emp-avatar { width:32px; height:32px; border-radius:50%; background:#dbeafe; color:#1d4ed8; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0; }
+.emp-name   { font-weight:600; color:var(--text-primary); font-size:13px; }
+.type-cell  { display:flex; align-items:center; gap:8px; }
+.type-dot   { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.days-chip  { background:#f3f4f6; border-radius:20px; padding:2px 10px; font-size:12px; font-weight:600; }
+.reason-text{ font-size:12px; color:#b91c1c; max-width:200px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:help; }
+.no-reason  { color:#d1d5db; font-size:13px; }

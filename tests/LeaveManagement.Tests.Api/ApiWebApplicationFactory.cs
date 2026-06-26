@@ -24,6 +24,7 @@ public class ApiWebApplicationFactory : WebApplicationFactory<Program>
         // This ensures Program.cs sees a SQLite path and runs its seeding block.
         builder.UseSetting("ConnectionStrings:Default",    $"Data Source={_leaveDbPath}");
         builder.UseSetting("ENABLE_DEV_AUTH",              "true");
+        builder.UseSetting("DisableRateLimiting",          "true");
         builder.UseSetting("ConnectionStrings:ServiceBus", "");
         builder.UseSetting("ServiceBus:Namespace",         "");
 

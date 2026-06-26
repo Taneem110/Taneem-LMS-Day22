@@ -1,0 +1,86 @@
+<div class="page">
+  <div class="page-header">
+    <div class="page-title">
+      <h2>All Leave Requests</h2>
+      <p>Organisation-wide view — {{ filtered().length }} record{{ filtered().length !== 1 ? 's' : '' }}</p>
+    </div>
+    <button class="btn-outline" (click)="load()">
+      <mat-icon>refresh</mat-icon> Refresh
+    </button>
+  </div>
+
+  <!-- Filters -->
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>Status</label>
+      <select [(ngModel)]="statusFilter" (ngModelChange)="load()">
+        @for (s of statuses; track s) {
+          <option [value]="s">{{ s === 'All' ? 'All Statuses' : statusLabel(s) }}</option>
+        }
+      </select>
+    </div>
+    <div class="filter-group search-group">
+      <label>Search employee</label>
+      <div class="search-wrap">
+        <mat-icon>search</mat-icon>
+        <input type="text" [(ngModel)]="searchQuery" placeholder="Name or email…" />
+      </div>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <app-skeleton type="table" [rows]="8" />
+  } @else if (filtered().length === 0) {
+    <div class="card">
+      <div class="empty-state">
+        <mat-icon>event_busy</mat-icon>
+        <p>No leave requests match your filters.</p>
+      </div>
+    </div>
+  } @else {
+    <div class="table-card">
+      <table style="width:100%;border-collapse:collapse">
+        <thead>
+          <tr>
+            <th class="th">Employee</th>
+            <th class="th">Type</th>
+            <th class="th">From</th>
+            <th class="th">To</th>
+            <th class="th">Days</th>
+            <th class="th">Status</th>
+            <th class="th">Rejection Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of filtered(); track r.id) {
+            <tr class="tr">
+              <td class="td">
+                <div class="emp-cell">
+                  <div class="emp-avatar">{{ empSvc.getInitial(r.employeeId) }}</div>
+                  <div class="emp-name">{{ empSvc.getName(r.employeeId) }}</div>
+                </div>
+              </td>
+              <td class="td">
+                <div class="type-cell">
+                  <div class="type-dot" [style.background]="typeColor(r.leaveType)"></div>
+                  <strong>{{ r.leaveType }}</strong>
+                </div>
+              </td>
+              <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
+              <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
+              <td class="td"><span class="days-chip">{{ r.totalDays }}d</span></td>
+              <td class="td"><span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></td>
+              <td class="td">
+                @if (r.rejectionReason) {
+                  <span class="reason-text" [title]="r.rejectionReason">{{ r.rejectionReason }}</span>
+                } @else {
+                  <span class="no-reason">—</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

@@ -1,0 +1,51 @@
+<div class="dialog-shell">
+  <div class="dialog-header" [class.is-reject]="data.action === 'reject'">
+    <div class="dialog-icon">
+      <mat-icon>{{ data.action === 'approve' ? 'check_circle' : 'cancel' }}</mat-icon>
+    </div>
+    <div>
+      <h2>{{ data.action === 'approve' ? 'Approve Leave' : 'Reject Leave' }}</h2>
+      <p>{{ data.action === 'approve' ? 'Confirm approval for this request' : 'Provide a reason for rejection' }}</p>
+    </div>
+  </div>
+
+  <mat-dialog-content>
+    <div class="leave-summary">
+      <div class="summary-item">
+        <span class="summary-label">Type</span>
+        <span class="summary-value">{{ data.leave.leaveType }}</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">Period</span>
+        <span class="summary-value">{{ data.leave.fromDate }} → {{ data.leave.toDate }}</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-label">Duration</span>
+        <span class="summary-value">{{ data.leave.totalDays }} days</span>
+      </div>
+    </div>
+
+    <div class="field-label">
+      {{ data.action === 'reject' ? 'Reason for rejection *' : 'Comments (optional)' }}
+    </div>
+    <mat-form-field appearance="outline" class="full-width">
+      <textarea matInput [(ngModel)]="comment" rows="3"
+        [placeholder]="data.action === 'reject' ? 'Explain why this request is being rejected…' : 'Add any notes…'">
+      </textarea>
+    </mat-form-field>
+
+    @if (error) {
+      <div class="error-box">
+        <mat-icon>error_outline</mat-icon> {{ error }}
+      </div>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions>
+    <button mat-button mat-dialog-close style="color:var(--text-secondary)">Cancel</button>
+    <button class="action-btn" [class.reject]="data.action === 'reject'" (click)="confirm()" [disabled]="loading">
+      <mat-icon>{{ data.action === 'approve' ? 'check' : 'close' }}</mat-icon>
+      {{ data.action === 'approve' ? 'Approve' : 'Reject' }}
+    </button>
+  </mat-dialog-actions>
+</div>

@@ -55,7 +55,7 @@ public class LeaveWorkflowTests(ApiWebApplicationFactory factory)
         var res = await ClientFor(token).PostAsJsonAsync("/api/v1/leaves",
             new { leaveType = "Annual", fromDate = from.ToString("yyyy-MM-dd"), toDate = to.ToString("yyyy-MM-dd") });
 
-        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         var id = await res.Content.ReadFromJsonAsync<Guid>();
         Assert.NotEqual(Guid.Empty, id);
     }
@@ -78,8 +78,9 @@ public class LeaveWorkflowTests(ApiWebApplicationFactory factory)
             .GetAsync("/api/v1/leaves/pending?status=Submitted");
 
         pendingRes.EnsureSuccessStatusCode();
-        var items = await pendingRes.Content.ReadFromJsonAsync<JsonElement[]>();
-        Assert.NotNull(items);
+        var body = await pendingRes.Content.ReadFromJsonAsync<JsonElement>();
+        var items = body.GetProperty("items").EnumerateArray().ToArray();
+        Assert.NotEmpty(items);
         Assert.Contains(items, r => r.GetProperty("id").GetGuid() == leaveId);
     }
 
@@ -99,8 +100,8 @@ public class LeaveWorkflowTests(ApiWebApplicationFactory factory)
             .GetAsync("/api/v1/leaves/pending?status=Submitted");
 
         pendingRes.EnsureSuccessStatusCode();
-        var items = await pendingRes.Content.ReadFromJsonAsync<JsonElement[]>();
-        Assert.NotNull(items);
+        var body = await pendingRes.Content.ReadFromJsonAsync<JsonElement>();
+        var items = body.GetProperty("items").EnumerateArray().ToArray();
         Assert.DoesNotContain(items, r => r.GetProperty("id").GetGuid() == leaveId);
     }
 
