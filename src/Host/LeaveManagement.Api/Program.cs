@@ -184,6 +184,16 @@ var app = builder.Build();
         await leaveDb.Database.ExecuteSqlRawAsync("""
             IF NOT EXISTS (
                 SELECT 1 FROM sys.columns
+                WHERE object_id = OBJECT_ID('LeaveRequests') AND name = 'RejectionReason'
+            )
+            BEGIN
+                ALTER TABLE LeaveRequests ADD RejectionReason nvarchar(max) NULL;
+            END
+        """);
+
+        await leaveDb.Database.ExecuteSqlRawAsync("""
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.columns
                 WHERE object_id = OBJECT_ID('LeaveRequests') AND name = 'DesignatedManagerId'
             )
             BEGIN
