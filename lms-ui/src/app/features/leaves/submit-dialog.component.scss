@@ -1,40 +1,55 @@
-.dialog-shell { font-family:'Inter',sans-serif; min-width:500px; }
-.dialog-header { display:flex; align-items:flex-start; gap:14px; padding:24px 24px 0; }
+.dialog-shell { font-family:'Inter',sans-serif; }
+
+.dialog-header {
+  display:flex; align-items:center; gap:14px; padding:20px 24px 16px;
+  border-bottom:1px solid #f1f5f9;
+}
 
 .dialog-icon {
-  width:44px; height:44px; border-radius:12px; background:#dbeafe;
+  width:46px; height:46px; border-radius:12px; background:#dbeafe;
   display:flex; align-items:center; justify-content:center; flex-shrink:0;
-  mat-icon { color:#2563eb; font-size:22px; }
+  mat-icon { color:#2563eb; font-size:24px; }
 }
 
 .dialog-header h2 { margin:0 0 2px; font-size:18px; font-weight:700; color:#0f1f3d; }
 .dialog-header p  { margin:0; font-size:13px; color:#6b7a99; }
-.section-label { font-size:12px; font-weight:600; color:#374151; margin-bottom:8px; letter-spacing:.3px; }
+
+.section-label {
+  font-size:11px; font-weight:700; color:#6b7a99; margin-bottom:8px;
+  letter-spacing:.6px; text-transform:uppercase;
+}
+
+/* Remove mat-dialog-content default max-height so no internal scroll */
+::ng-deep .mat-mdc-dialog-content {
+  max-height: unset !important;
+  padding: 16px 24px !important;
+  overflow: visible !important;
+}
 
 .type-grid {
-  display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:20px;
+  display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:20px;
 }
 
 .type-btn {
-  border:2px solid #e5e9f2; border-radius:10px; background:white;
-  padding:10px 6px 8px; cursor:pointer; display:flex; flex-direction:column;
-  align-items:center; gap:3px; font-size:12px; font-weight:600; color:#374151;
+  border:2px solid #e5e9f2; border-radius:12px; background:white;
+  padding:14px 8px 10px; cursor:pointer; display:flex; flex-direction:column;
+  align-items:center; gap:4px; font-size:13px; font-weight:600; color:#374151;
   transition:all .15s; position:relative;
 
-  mat-icon { font-size:20px; }
+  mat-icon { font-size:22px; width:22px; height:22px; }
   &:hover { border-color:#2563eb; background:#eff6ff; }
   &.selected { border-color:#2563eb; background:#eff6ff; color:#2563eb; }
 }
 
-.type-hint { font-size:10px; color:#9ca3af; font-weight:400; margin-top:1px; }
+.type-hint { font-size:11px; color:#9ca3af; font-weight:400; margin-top:2px; }
 .type-btn.selected .type-hint { color:#93c5fd; }
 
-.date-row { display:flex; align-items:flex-end; gap:8px; }
+.date-row { display:flex; align-items:flex-end; gap:10px; margin-bottom:4px; }
 .date-col { flex:1; }
 
 .arrow-div {
   padding-bottom:22px; color:#9ca3af;
-  mat-icon { font-size:18px; }
+  mat-icon { font-size:20px; }
 }
 
 .full-width { width:100%; }
@@ -42,7 +57,7 @@
 .notice-banner {
   display:flex; align-items:flex-start; gap:8px;
   background:#fff7ed; border:1px solid #fed7aa; border-radius:8px;
-  padding:8px 12px; font-size:12px; color:#9a3412; margin-bottom:8px;
+  padding:10px 12px; font-size:12px; color:#9a3412; margin-bottom:8px;
   mat-icon { font-size:16px; color:#ea580c; flex-shrink:0; margin-top:1px; }
 }
 
@@ -63,7 +78,7 @@
 .submit-btn {
   display:flex; align-items:center; gap:6px;
   background:#2563eb; color:white; border:none; border-radius:8px;
-  padding:0 22px; height:40px; font-size:14px; font-weight:600;
+  padding:0 24px; height:42px; font-size:14px; font-weight:600;
   cursor:pointer; margin-left:8px; transition:.15s;
 
   mat-icon { font-size:18px; }
@@ -71,41 +86,15 @@
   &:disabled { opacity:.6; cursor:not-allowed; }
 }
 
-mat-dialog-actions { padding:12px 24px 24px !important; justify-content:flex-end; }
+mat-dialog-actions { padding:12px 24px 20px !important; justify-content:flex-end; }
 
 @media (max-width: 640px) {
-  .dialog-shell {
-    min-width: 0;
-  }
-
-  .dialog-header {
-    padding: 16px 16px 0;
-  }
-
-  .type-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .date-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .arrow-div {
-    display: none;
-  }
-
+  .type-grid { grid-template-columns:1fr 1fr; }
+  .date-row { flex-direction:column; align-items:stretch; gap:0; }
+  .arrow-div { display:none; }
   mat-dialog-actions {
-    padding: 10px 16px 16px !important;
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 8px;
+    padding:10px 16px 16px !important;
+    flex-direction:column-reverse; align-items:stretch; gap:8px;
   }
-
-  .submit-btn {
-    margin-left: 0;
-    width: 100%;
-    justify-content: center;
-  }
+  .submit-btn { margin-left:0; width:100%; justify-content:center; }
 }
