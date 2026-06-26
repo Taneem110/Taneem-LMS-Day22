@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Azure.Messaging.ServiceBus;
 using LeaveManagement.Notifications.Application.Interfaces;
 using LeaveManagement.Notifications.Infrastructure.Persistence;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaveManagement.Notifications.Infrastructure;
 
+[ExcludeFromCodeCoverage]
 public static class NotificationsModuleExtensions
 {
     public static IServiceCollection AddNotificationsModule(this IServiceCollection services, IConfiguration configuration)

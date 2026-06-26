@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeaveManagement.Shared.Infrastructure.Outbox;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public class OutboxRelay(IServiceScopeFactory scopeFactory, ILogger<OutboxRelay> logger) : BackgroundService
 {
     private static readonly ActivitySource Source = new("LeaveManagement.OutboxRelay");

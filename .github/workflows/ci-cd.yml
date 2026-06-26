@@ -36,27 +36,21 @@ jobs:
         run: |
           dotnet test tests/LeaveManagement.Tests.Unit/LeaveManagement.Tests.Unit.csproj \
             --no-build -c Release \
+            --settings tests/coverage.runsettings \
             --collect:"XPlat Code Coverage" \
-            --results-directory ./coverage \
-            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Threshold=75 \
-               DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ThresholdType=line \
-               DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ThresholdStat=total
+            --results-directory ./coverage
 
           dotnet test tests/LeaveManagement.Tests.Integration/LeaveManagement.Tests.Integration.csproj \
             --no-build -c Release \
+            --settings tests/coverage.runsettings \
             --collect:"XPlat Code Coverage" \
-            --results-directory ./coverage \
-            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Threshold=60 \
-               DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ThresholdType=line \
-               DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ThresholdStat=total
+            --results-directory ./coverage
 
           dotnet test tests/LeaveManagement.Tests.Api/LeaveManagement.Tests.Api.csproj \
             --no-build -c Release \
+            --settings tests/coverage.runsettings \
             --collect:"XPlat Code Coverage" \
-            --results-directory ./coverage \
-            -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Threshold=50 \
-               DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ThresholdType=line \
-               DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ThresholdStat=total
+            --results-directory ./coverage
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v5

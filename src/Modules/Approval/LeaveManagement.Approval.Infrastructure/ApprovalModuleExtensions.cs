@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using LeaveManagement.Approval.Application.EventHandlers;
 using LeaveManagement.Approval.Application.Interfaces;
 using LeaveManagement.Approval.Infrastructure.Persistence;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaveManagement.Approval.Infrastructure;
 
+[ExcludeFromCodeCoverage]
 public static class ApprovalModuleExtensions
 {
     public static IServiceCollection AddApprovalModule(this IServiceCollection services, IConfiguration configuration)

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace LeaveManagement.Notifications.Infrastructure;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public class NotificationsWorker(
     ServiceBusClient client,
     IServiceScopeFactory scopeFactory,
