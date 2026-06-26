@@ -150,15 +150,53 @@ var app = builder.Build();
     // EnsureCreated: creates schema from the EF model if the DB doesn't exist yet; no-op if it already does.
     // MigrateAsync would fail here because the DB was bootstrapped by EnsureCreated and has no
     // __EFMigrationsHistory table, so all migrations would attempt to run against an existing schema.
-    await sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>().Database.EnsureCreatedAsync();
+    var leaveDb = sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>();
+    await leaveDb.Database.EnsureCreatedAsync();
     await sp.GetRequiredService<SharedDbContext>().Database.EnsureCreatedAsync();
     await sp.GetRequiredService<LeaveManagement.Approval.Infrastructure.Persistence.ApprovalDbContext>().Database.EnsureCreatedAsync();
     await sp.GetRequiredService<LeaveManagement.Notifications.Infrastructure.Persistence.NotificationsDbContext>().Database.EnsureCreatedAsync();
 
+    // Patch: employees table and DesignatedManagerId were added after the DB was first bootstrapped.
+    // EnsureCreated never updates an existing schema, so we apply these idempotently on SQL Server.
+    var isSqlServer = !(app.Configuration.GetConnectionString("Default")?.StartsWith("Data Source=") == true);
+    if (isSqlServer)
+    {
+        await leaveDb.Database.ExecuteSqlRawAsync("""
+            IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'employees')
+            BEGIN
+                CREATE TABLE employees (
+                    Id           uniqueidentifier NOT NULL,
+                    Email        nvarchar(200)    NOT NULL,
+                    PasswordHash nvarchar(max)    NOT NULL,
+                    Name         nvarchar(200)    NOT NULL,
+                    Role         nvarchar(20)     NOT NULL,
+                    Department   nvarchar(100)    NOT NULL,
+                    ManagerId    uniqueidentifier NULL,
+                    CONSTRAINT PK_employees PRIMARY KEY (Id)
+                );
+                CREATE UNIQUE INDEX IX_employees_Email    ON employees (Email);
+                CREATE        INDEX IX_employees_ManagerId ON employees (ManagerId);
+                ALTER TABLE employees ADD CONSTRAINT FK_employees_employees_ManagerId
+                    FOREIGN KEY (ManagerId) REFERENCES employees (Id) ON DELETE NO ACTION;
+            END
+        """);
+
+        await leaveDb.Database.ExecuteSqlRawAsync("""
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.columns
+                WHERE object_id = OBJECT_ID('LeaveRequests') AND name = 'DesignatedManagerId'
+            )
+            BEGIN
+                ALTER TABLE LeaveRequests ADD DesignatedManagerId uniqueidentifier NULL;
+                CREATE INDEX IX_LeaveRequests_DesignatedManagerId ON LeaveRequests (DesignatedManagerId);
+            END
+        """);
+    }
+
     // Seed demo users and leave balances — only when dev auth is enabled, idempotent
     if (enableDevAuth)
     {
-        var db = sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>();
+        var db = leaveDb;
 
         // Org hierarchy (Director → Sr Manager → Engineers / HR)
         var zaraId  = Guid.Parse("a0000000-0000-0000-0000-000000000004");
