@@ -19,13 +19,7 @@ Postmortem
 
 ── What I'd do differently ─────────────────────────────────
 
-1. Use EF Core migrations from day one, not EnsureCreated.
-   EnsureCreated creates the schema but never tracks it. Every time a new
-   column was added (RejectionReason, DesignatedManagerId) I had to write
-   idempotent SQL patches that run at startup. With migrations, that is one
-   command. I lost hours to schema drift that migrations would have prevented.
-
-2. Pin all frontend dependencies at project creation.
+1. Pin all frontend dependencies at project creation.
    I added @angular/animations late in the project and npm installed the wrong
    major version (20.x against an Angular 21 project). It only blew up in CI
    because the CI environment does a clean install. The fix was a one-liner
