@@ -79,6 +79,7 @@
   width:100%; border-collapse:collapse; font-size:12px;
   th { text-align:left; padding:4px 8px; color:#9ca3af; font-weight:600; border-bottom:1px solid #f0f0f0; font-size:11px; }
   td { padding:7px 8px; color:#374151; }
+  min-width: 620px;
 }
 
 .demo-row {
@@ -93,4 +94,56 @@
   &.employee { background:#dbeafe; color:#1d4ed8; }
   &.manager  { background:#fef3c7; color:#b45309; }
   &.hr       { background:#dcfce7; color:#15803d; }
+}
+
+@media (max-width: 1024px) {
+  .login-shell {
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .left-panel,
+  .right-panel {
+    width: 100%;
+  }
+
+  .left-panel {
+    padding: 30px 20px;
+  }
+
+  .left-content {
+    max-width: none;
+  }
+
+  .right-panel {
+    padding: 20px 14px 26px;
+  }
+
+  .form-card {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .logo-box {
+    width: 52px;
+    height: 52px;
+
+    mat-icon {
+      font-size: 28px;
+    }
+  }
+
+  .left-content h1 {
+    font-size: 30px;
+  }
+
+  .tagline {
+    margin-bottom: 24px;
+  }
+
+  .demo-box {
+    padding: 12px;
+  }
 }

@@ -147,24 +147,13 @@ var app = builder.Build();
     using var scope = app.Services.CreateScope();
     var sp = scope.ServiceProvider;
 
-    var isSqlite = app.Configuration.GetConnectionString("Default")?.StartsWith("Data Source=") == true;
-
-    if (isSqlite)
-    {
-        // SQLite used in dev/test — create schema from EF model (migrations target SQL Server)
-        await sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>().Database.EnsureCreatedAsync();
-        await sp.GetRequiredService<SharedDbContext>().Database.EnsureCreatedAsync();
-        await sp.GetRequiredService<LeaveManagement.Approval.Infrastructure.Persistence.ApprovalDbContext>().Database.EnsureCreatedAsync();
-        await sp.GetRequiredService<LeaveManagement.Notifications.Infrastructure.Persistence.NotificationsDbContext>().Database.EnsureCreatedAsync();
-    }
-    else
-    {
-        // SQL Server — apply any pending EF migrations on startup
-        await sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>().Database.MigrateAsync();
-        await sp.GetRequiredService<SharedDbContext>().Database.MigrateAsync();
-        await sp.GetRequiredService<LeaveManagement.Approval.Infrastructure.Persistence.ApprovalDbContext>().Database.MigrateAsync();
-        await sp.GetRequiredService<LeaveManagement.Notifications.Infrastructure.Persistence.NotificationsDbContext>().Database.MigrateAsync();
-    }
+    // EnsureCreated: creates schema from the EF model if the DB doesn't exist yet; no-op if it already does.
+    // MigrateAsync would fail here because the DB was bootstrapped by EnsureCreated and has no
+    // __EFMigrationsHistory table, so all migrations would attempt to run against an existing schema.
+    await sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>().Database.EnsureCreatedAsync();
+    await sp.GetRequiredService<SharedDbContext>().Database.EnsureCreatedAsync();
+    await sp.GetRequiredService<LeaveManagement.Approval.Infrastructure.Persistence.ApprovalDbContext>().Database.EnsureCreatedAsync();
+    await sp.GetRequiredService<LeaveManagement.Notifications.Infrastructure.Persistence.NotificationsDbContext>().Database.EnsureCreatedAsync();
 
     // Seed demo users and leave balances — only when dev auth is enabled, idempotent
     if (enableDevAuth)

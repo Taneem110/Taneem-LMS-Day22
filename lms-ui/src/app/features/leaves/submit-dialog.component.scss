@@ -72,3 +72,40 @@
 }
 
 mat-dialog-actions { padding:12px 24px 24px !important; justify-content:flex-end; }
+
+@media (max-width: 640px) {
+  .dialog-shell {
+    min-width: 0;
+  }
+
+  .dialog-header {
+    padding: 16px 16px 0;
+  }
+
+  .type-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .date-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .arrow-div {
+    display: none;
+  }
+
+  mat-dialog-actions {
+    padding: 10px 16px 16px !important;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .submit-btn {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
+  }
+}

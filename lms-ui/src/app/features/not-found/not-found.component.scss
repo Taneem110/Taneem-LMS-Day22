@@ -24,3 +24,15 @@ p  { font-size: 14px; color: #6b7a99; margin: 0 0 28px; line-height: 1.6; }
   border-radius: 10px !important; font-weight: 600 !important;
   display: inline-flex; align-items: center; gap: 6px;
 }
+
+@media (max-width: 640px) {
+  .nf-card {
+    margin: 16px;
+    padding: 30px 18px;
+  }
+
+  .nf-code {
+    font-size: 72px;
+    margin-bottom: 10px;
+  }
+}

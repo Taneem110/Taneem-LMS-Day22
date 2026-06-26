@@ -39,48 +39,50 @@
     </div>
   } @else {
     <div class="table-card">
-      <table style="width:100%;border-collapse:collapse">
-        <thead>
-          <tr>
-            <th class="th">Employee</th>
-            <th class="th">Type</th>
-            <th class="th">From</th>
-            <th class="th">To</th>
-            <th class="th">Days</th>
-            <th class="th">Status</th>
-            <th class="th">Rejection Reason</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of filtered(); track r.id) {
-            <tr class="tr">
-              <td class="td">
-                <div class="emp-cell">
-                  <div class="emp-avatar">{{ empSvc.getInitial(r.employeeId) }}</div>
-                  <div class="emp-name">{{ empSvc.getName(r.employeeId) }}</div>
-                </div>
-              </td>
-              <td class="td">
-                <div class="type-cell">
-                  <div class="type-dot" [style.background]="typeColor(r.leaveType)"></div>
-                  <strong>{{ r.leaveType }}</strong>
-                </div>
-              </td>
-              <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
-              <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
-              <td class="td"><span class="days-chip">{{ r.totalDays }}d</span></td>
-              <td class="td"><span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></td>
-              <td class="td">
-                @if (r.rejectionReason) {
-                  <span class="reason-text" [title]="r.rejectionReason">{{ r.rejectionReason }}</span>
-                } @else {
-                  <span class="no-reason">—</span>
-                }
-              </td>
+      <div class="table-scroll">
+        <table style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr>
+              <th class="th">Employee</th>
+              <th class="th">Type</th>
+              <th class="th">From</th>
+              <th class="th">To</th>
+              <th class="th">Days</th>
+              <th class="th">Status</th>
+              <th class="th">Rejection Reason</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (r of filtered(); track r.id) {
+              <tr class="tr">
+                <td class="td">
+                  <div class="emp-cell">
+                    <div class="emp-avatar">{{ empSvc.getInitial(r.employeeId) }}</div>
+                    <div class="emp-name">{{ empSvc.getName(r.employeeId) }}</div>
+                  </div>
+                </td>
+                <td class="td">
+                  <div class="type-cell">
+                    <div class="type-dot" [style.background]="typeColor(r.leaveType)"></div>
+                    <strong>{{ r.leaveType }}</strong>
+                  </div>
+                </td>
+                <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
+                <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
+                <td class="td"><span class="days-chip">{{ r.totalDays }}d</span></td>
+                <td class="td"><span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></td>
+                <td class="td">
+                  @if (r.rejectionReason) {
+                    <span class="reason-text" [title]="r.rejectionReason">{{ r.rejectionReason }}</span>
+                  } @else {
+                    <span class="no-reason">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     </div>
   }
 </div>

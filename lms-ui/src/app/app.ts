@@ -1,6 +1,7 @@
 import { Component, inject, signal, effect, computed } from '@angular/core';
-import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { filter } from 'rxjs';
 import { AuthService } from './core/auth.service';
 import { LeaveService } from './core/leave.service';
 import { EmployeeService } from './core/employee.service';
@@ -22,6 +23,7 @@ export class App {
 
   pendingCount = signal(0);
   showNotifs   = signal(false);
+  sidebarOpen  = signal(false);
 
   showExpiryWarning = computed(() => {
     const s = this.auth.secondsLeft();
@@ -34,6 +36,13 @@ export class App {
   });
 
   constructor() {
+    this.router.events
+      .pipe(filter(event => event instanceof NavigationEnd))
+      .subscribe(() => {
+        this.closeNotifs();
+        this.closeSidebar();
+      });
+
     effect(() => {
       if (this.auth.isAuth()) {
         this.empSvc.load();
@@ -56,6 +65,14 @@ export class App {
     const opening = !this.showNotifs();
     this.showNotifs.set(opening);
     if (!opening) this.notifSvc.markAllRead();
+  }
+
+  toggleSidebar() {
+    this.sidebarOpen.update(value => !value);
+  }
+
+  closeSidebar() {
+    this.sidebarOpen.set(false);
   }
 
   closeNotifs() {
@@ -94,6 +111,7 @@ export class App {
 
   logout() {
     this.auth.logout();
+    this.closeSidebar();
     this.router.navigate(['/login']);
   }
 }

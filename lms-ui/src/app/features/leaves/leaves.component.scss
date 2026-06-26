@@ -17,3 +17,20 @@
   &.withdraw { background:white; color:#dc2626; border-color:#fca5a5; &:hover { background:#fef2f2; } }
   &.cancel   { background:white; color:#b45309; border-color:#fcd34d; &:hover { background:#fffbeb; } }
 }
+
+@media (max-width: 640px) {
+  .th,
+  .td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .reject-reason {
+    max-width: 140px;
+  }
+
+  .action-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

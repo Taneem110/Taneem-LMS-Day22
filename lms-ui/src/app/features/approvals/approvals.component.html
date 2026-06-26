@@ -50,52 +50,54 @@
       </div>
     } @else {
       <div class="table-card">
-        <table style="width:100%;border-collapse:collapse">
-          <thead>
-            <tr>
-              <th class="th">Employee</th>
-              <th class="th">Type</th>
-              <th class="th">From</th>
-              <th class="th">To</th>
-              <th class="th">Days</th>
-              <th class="th">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of rows; track r.id) {
-              <tr class="tr">
-                <td class="td">
-                  <div class="emp-cell">
-                    <div class="emp-avatar">{{ nameInitial(r.employeeId) }}</div>
-                    <div>
-                      <div class="emp-name">{{ empName(r.employeeId) }}</div>
-                      <div class="emp-id">{{ r.employeeId | slice:0:8 }}…</div>
-                    </div>
-                  </div>
-                </td>
-                <td class="td">
-                  <div class="type-cell">
-                    <div class="type-dot" [style.background]="typeColor(r.leaveType)"></div>
-                    <strong>{{ r.leaveType }}</strong>
-                  </div>
-                </td>
-                <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
-                <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
-                <td class="td"><span class="days-chip">{{ r.totalDays }}d</span></td>
-                <td class="td">
-                  <div class="action-btns">
-                    <button class="approve-btn" (click)="act(r, level, 'approve')">
-                      <mat-icon>check</mat-icon> Approve
-                    </button>
-                    <button class="reject-btn" (click)="act(r, level, 'reject')">
-                      <mat-icon>close</mat-icon> Reject
-                    </button>
-                  </div>
-                </td>
+        <div class="table-scroll">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr>
+                <th class="th">Employee</th>
+                <th class="th">Type</th>
+                <th class="th">From</th>
+                <th class="th">To</th>
+                <th class="th">Days</th>
+                <th class="th">Actions</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (r of rows; track r.id) {
+                <tr class="tr">
+                  <td class="td">
+                    <div class="emp-cell">
+                      <div class="emp-avatar">{{ nameInitial(r.employeeId) }}</div>
+                      <div>
+                        <div class="emp-name">{{ empName(r.employeeId) }}</div>
+                        <div class="emp-id">{{ r.employeeId | slice:0:8 }}…</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="td">
+                    <div class="type-cell">
+                      <div class="type-dot" [style.background]="typeColor(r.leaveType)"></div>
+                      <strong>{{ r.leaveType }}</strong>
+                    </div>
+                  </td>
+                  <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
+                  <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
+                  <td class="td"><span class="days-chip">{{ r.totalDays }}d</span></td>
+                  <td class="td">
+                    <div class="action-btns">
+                      <button class="approve-btn" (click)="act(r, level, 'approve')">
+                        <mat-icon>check</mat-icon> Approve
+                      </button>
+                      <button class="reject-btn" (click)="act(r, level, 'reject')">
+                        <mat-icon>close</mat-icon> Reject
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
     }
   </div>

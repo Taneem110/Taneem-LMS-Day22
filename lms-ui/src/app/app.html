@@ -1,6 +1,20 @@
 @if (auth.isAuth()) {
   <div class="shell">
 
+    <header class="mobile-topbar">
+      <button class="mobile-icon-btn" (click)="toggleSidebar()" aria-label="Toggle menu">
+        <mat-icon>menu</mat-icon>
+      </button>
+      <div class="mobile-topbar-title">LeaveMS</div>
+      <button class="mobile-icon-btn" (click)="toggleNotifs()" aria-label="Toggle notifications">
+        <mat-icon>{{ notifSvc.unreadCount() > 0 ? 'notifications_active' : 'notifications' }}</mat-icon>
+      </button>
+    </header>
+
+    @if (sidebarOpen()) {
+      <div class="mobile-overlay" (click)="closeSidebar()"></div>
+    }
+
     <!-- Session expiry warning -->
     @if (showExpiryWarning()) {
       <div class="expiry-banner">
@@ -11,7 +25,7 @@
     }
 
     <!-- Sidebar -->
-    <aside class="sidebar">
+    <aside class="sidebar" [class.mobile-open]="sidebarOpen()">
       <div class="brand">
         <div class="brand-icon"><mat-icon>event_available</mat-icon></div>
         <div class="brand-text">
@@ -22,25 +36,25 @@
 
       <nav class="nav-section">
         <div class="nav-label">Main Menu</div>
-        <a class="nav-item" routerLink="/dashboard" routerLinkActive="active">
+        <a class="nav-item" routerLink="/dashboard" routerLinkActive="active" (click)="closeSidebar()">
           <mat-icon>dashboard</mat-icon> Dashboard
         </a>
-        <a class="nav-item" routerLink="/leaves" routerLinkActive="active">
+        <a class="nav-item" routerLink="/leaves" routerLinkActive="active" (click)="closeSidebar()">
           <mat-icon>event_note</mat-icon> My Leaves
         </a>
-        <a class="nav-item" routerLink="/balances" routerLinkActive="active">
+        <a class="nav-item" routerLink="/balances" routerLinkActive="active" (click)="closeSidebar()">
           <mat-icon>account_balance_wallet</mat-icon> Balances
         </a>
         @if (auth.role() === 'Manager' || auth.role() === 'HR') {
           <div class="nav-label" style="margin-top:12px">Management</div>
-          <a class="nav-item" routerLink="/approvals" routerLinkActive="active">
+          <a class="nav-item" routerLink="/approvals" routerLinkActive="active" (click)="closeSidebar()">
             <mat-icon>check_circle</mat-icon>
             Approvals
             @if (pendingCount() > 0) {
               <span class="nav-badge">{{ pendingCount() }}</span>
             }
           </a>
-          <a class="nav-item" routerLink="/all-leaves" routerLinkActive="active">
+          <a class="nav-item" routerLink="/all-leaves" routerLinkActive="active" (click)="closeSidebar()">
             <mat-icon>table_view</mat-icon>
             All Leaves
           </a>

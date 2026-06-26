@@ -35,3 +35,31 @@
 }
 
 mat-dialog-actions { padding:12px 24px 24px !important; justify-content:flex-end; }
+
+@media (max-width: 640px) {
+  .dialog-header {
+    padding: 16px 16px 0;
+  }
+
+  .leave-summary {
+    padding: 12px;
+  }
+
+  .summary-item {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  mat-dialog-actions {
+    padding: 10px 16px 16px !important;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .action-btn {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+}

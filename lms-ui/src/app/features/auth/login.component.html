@@ -63,48 +63,50 @@
         <div class="demo-title">
           <mat-icon>info</mat-icon> Demo Accounts — click a row to auto-fill
         </div>
-        <table class="demo-table">
-          <thead>
-            <tr>
-              <th>Email</th>
-              <th>Password</th>
-              <th>Role</th>
-              <th>Reports to</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr (click)="fillDemo('zara.ahmed@thinkschool.pk')" class="demo-row">
-              <td>zara.ahmed&#64;thinkschool.pk</td>
-              <td>ThinkSchool&#64;123</td>
-              <td><span class="role-pill manager">Director</span></td>
-              <td style="color:#9ca3af;font-style:italic">— top of chain</td>
-            </tr>
-            <tr (click)="fillDemo('sara.khan@thinkschool.pk')" class="demo-row">
-              <td>sara.khan&#64;thinkschool.pk</td>
-              <td>ThinkSchool&#64;123</td>
-              <td><span class="role-pill manager">Sr Manager</span></td>
-              <td>Zara Ahmed</td>
-            </tr>
-            <tr (click)="fillDemo('ali.hassan@thinkschool.pk')" class="demo-row">
-              <td>ali.hassan&#64;thinkschool.pk</td>
-              <td>ThinkSchool&#64;123</td>
-              <td><span class="role-pill manager">Manager</span></td>
-              <td>Sara Khan</td>
-            </tr>
-            <tr (click)="fillDemo('ahmed.raza@thinkschool.pk')" class="demo-row">
-              <td>ahmed.raza&#64;thinkschool.pk</td>
-              <td>ThinkSchool&#64;123</td>
-              <td><span class="role-pill employee">Employee</span></td>
-              <td>Sara Khan</td>
-            </tr>
-            <tr (click)="fillDemo('usman.ali@thinkschool.pk')" class="demo-row">
-              <td>usman.ali&#64;thinkschool.pk</td>
-              <td>ThinkSchool&#64;123</td>
-              <td><span class="role-pill hr">HR</span></td>
-              <td>Zara Ahmed</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="demo-table">
+              <thead>
+                <tr>
+                  <th>Email</th>
+                  <th>Password</th>
+                  <th>Role</th>
+                  <th>Reports to</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr (click)="fillDemo('zara.ahmed@thinkschool.pk')" class="demo-row">
+                  <td>zara.ahmed&#64;thinkschool.pk</td>
+                  <td>ThinkSchool&#64;123</td>
+                  <td><span class="role-pill manager">Director</span></td>
+                  <td style="color:#9ca3af;font-style:italic">— top of chain</td>
+                </tr>
+                <tr (click)="fillDemo('sara.khan@thinkschool.pk')" class="demo-row">
+                  <td>sara.khan&#64;thinkschool.pk</td>
+                  <td>ThinkSchool&#64;123</td>
+                  <td><span class="role-pill manager">Sr Manager</span></td>
+                  <td>Zara Ahmed</td>
+                </tr>
+                <tr (click)="fillDemo('ali.hassan@thinkschool.pk')" class="demo-row">
+                  <td>ali.hassan&#64;thinkschool.pk</td>
+                  <td>ThinkSchool&#64;123</td>
+                  <td><span class="role-pill manager">Manager</span></td>
+                  <td>Sara Khan</td>
+                </tr>
+                <tr (click)="fillDemo('ahmed.raza@thinkschool.pk')" class="demo-row">
+                  <td>ahmed.raza&#64;thinkschool.pk</td>
+                  <td>ThinkSchool&#64;123</td>
+                  <td><span class="role-pill employee">Employee</span></td>
+                  <td>Sara Khan</td>
+                </tr>
+                <tr (click)="fillDemo('usman.ali@thinkschool.pk')" class="demo-row">
+                  <td>usman.ali&#64;thinkschool.pk</td>
+                  <td>ThinkSchool&#64;123</td>
+                  <td><span class="role-pill hr">HR</span></td>
+                  <td>Zara Ahmed</td>
+                </tr>
+              </tbody>
+          </table>
+        </div>
       </div>
 
     </div>

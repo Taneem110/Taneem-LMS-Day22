@@ -17,6 +17,49 @@ namespace LeaveManagement.Leave.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.9");
 
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.Employee", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Department")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ManagerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("ManagerId");
+
+                    b.ToTable("employees", (string)null);
+                });
+
             modelBuilder.Entity("LeaveManagement.Leave.Domain.LeaveBalance", b =>
                 {
                     b.Property<Guid>("EmployeeId")
@@ -38,6 +81,9 @@ namespace LeaveManagement.Leave.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("DesignatedManagerId")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("EmployeeId")
@@ -64,11 +110,21 @@ namespace LeaveManagement.Leave.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DesignatedManagerId");
+
                     b.HasIndex("EmployeeId");
 
                     b.HasIndex("Status");
 
                     b.ToTable("LeaveRequests", (string)null);
+                });
+
+            modelBuilder.Entity("LeaveManagement.Leave.Domain.Employee", b =>
+                {
+                    b.HasOne("LeaveManagement.Leave.Domain.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("ManagerId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

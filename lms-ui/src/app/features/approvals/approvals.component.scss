@@ -14,3 +14,22 @@
 .action-btns { display:flex; gap:8px; }
 .approve-btn { display:flex; align-items:center; gap:4px; background:#dcfce7; color:#15803d; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; transition:.15s; mat-icon { font-size:16px; } &:hover { background:#bbf7d0; } }
 .reject-btn  { display:flex; align-items:center; gap:4px; background:#fee2e2; color:#b91c1c; border:none; border-radius:6px; padding:5px 12px; font-size:12px; font-weight:600; cursor:pointer; transition:.15s; mat-icon { font-size:16px; } &:hover { background:#fecaca; } }
+
+@media (max-width: 640px) {
+	.th,
+	.td {
+		padding-left: 12px;
+		padding-right: 12px;
+	}
+
+	.action-btns {
+		flex-direction: column;
+		min-width: 110px;
+	}
+
+	.approve-btn,
+	.reject-btn {
+		width: 100%;
+		justify-content: center;
+	}
+}

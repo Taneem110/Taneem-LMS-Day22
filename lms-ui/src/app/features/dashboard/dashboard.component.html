@@ -64,28 +64,30 @@
         <p>No leave requests yet. Submit your first one!</p>
       </div>
     } @else {
-      <table style="width:100%;border-collapse:collapse">
-        <thead>
-          <tr>
-            <th class="th">Type</th>
-            <th class="th">From</th>
-            <th class="th">To</th>
-            <th class="th">Days</th>
-            <th class="th">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of recent(); track r.id) {
-            <tr class="tr">
-              <td class="td"><strong>{{ r.leaveType }}</strong></td>
-              <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
-              <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
-              <td class="td">{{ r.totalDays }}d</td>
-              <td class="td"><span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></td>
+      <div class="table-scroll">
+        <table style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr>
+              <th class="th">Type</th>
+              <th class="th">From</th>
+              <th class="th">To</th>
+              <th class="th">Days</th>
+              <th class="th">Status</th>
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (r of recent(); track r.id) {
+              <tr class="tr">
+                <td class="td"><strong>{{ r.leaveType }}</strong></td>
+                <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
+                <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
+                <td class="td">{{ r.totalDays }}d</td>
+                <td class="td"><span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     }
   </div>
 </div>
