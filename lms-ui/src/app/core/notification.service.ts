@@ -30,6 +30,37 @@ export class NotificationService {
     });
   }
 
+  // Called by ApprovalsComponent after loading manager/HR queue.
+  // New items that haven't been seen before generate an in-app notification.
+  checkPendingQueue(
+    items: Array<{ id: string; employeeId: string; leaveType: string; fromDate: string; toDate: string }>,
+    queueType: 'manager-queue' | 'hr-queue',
+    getName: (id: string) => string
+  ) {
+    const seenKey = `lms_seen_${queueType}_${this.auth.userId() ?? 'anon'}`;
+    const seen = new Set<string>(JSON.parse(localStorage.getItem(seenKey) ?? '[]'));
+    const fresh: AppNotification[] = [];
+
+    for (const item of items) {
+      if (!seen.has(item.id)) {
+        const name  = getName(item.employeeId);
+        const range = `${this.fmt(item.fromDate)} – ${this.fmt(item.toDate)}`;
+        const text  = queueType === 'manager-queue'
+          ? `${name} submitted a ${item.leaveType} leave request (${range}).`
+          : `${name}'s ${item.leaveType} leave (${range}) is awaiting your HR approval.`;
+        const icon  = queueType === 'manager-queue' ? 'assignment_ind' : 'pending_actions';
+        fresh.push({ id: `${item.id}-${queueType}`, message: text, icon, read: false, createdAt: Date.now() });
+        seen.add(item.id);
+      }
+    }
+
+    localStorage.setItem(seenKey, JSON.stringify([...seen]));
+    if (fresh.length) {
+      this._items.update(existing => [...fresh, ...existing].slice(0, 30));
+      this.save();
+    }
+  }
+
   checkLeaveUpdates(leaves: Array<{ id: string; status: string; leaveType: string; fromDate: string; toDate: string }>) {
     const prev: Record<string, string> = JSON.parse(localStorage.getItem(this.statusesKey) ?? '{}');
     const fresh: AppNotification[] = [];

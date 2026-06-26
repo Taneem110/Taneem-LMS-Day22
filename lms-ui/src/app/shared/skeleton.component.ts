@@ -11,5 +11,5 @@ export class SkeletonComponent {
   @Input() rows = 5;
   @Input() cols = 5;
 
-  items(n: number) { return Array.from({ length: n }); }
+  items(n: number) { return Array.from({ length: n }, (_, i) => i); }
 }

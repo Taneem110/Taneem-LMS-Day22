@@ -203,6 +203,22 @@ var app = builder.Build();
         """);
     }
 
+    // Patch: infra_outbox may be missing from SQLite DBs created before it was added to SharedDbContext.
+    if (!isSqlServer)
+    {
+        var sharedDb = sp.GetRequiredService<SharedDbContext>();
+        await sharedDb.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "infra_outbox" (
+                "Id"           TEXT NOT NULL CONSTRAINT "PK_infra_outbox" PRIMARY KEY,
+                "EventType"    TEXT NOT NULL,
+                "Payload"      TEXT NOT NULL,
+                "TraceContext" TEXT NULL,
+                "CreatedAt"    TEXT NOT NULL,
+                "ProcessedAt"  TEXT NULL
+            );
+        """);
+    }
+
     // Seed demo users and leave balances — only when dev auth is enabled, idempotent
     if (enableDevAuth)
     {

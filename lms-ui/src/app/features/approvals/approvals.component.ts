@@ -9,6 +9,7 @@ import { SkeletonComponent } from '../../shared/skeleton.component';
 import { AuthService } from '../../core/auth.service';
 import { ToastService } from '../../core/toast.service';
 import { EmployeeService } from '../../core/employee.service';
+import { NotificationService } from '../../core/notification.service';
 import { ActionDialogComponent } from './action-dialog.component';
 
 @Component({
@@ -20,11 +21,12 @@ import { ActionDialogComponent } from './action-dialog.component';
   styleUrl: './approvals.component.scss',
 })
 export class ApprovalsComponent implements OnInit {
-  private svc    = inject(LeaveService);
-  private dialog = inject(MatDialog);
-  private toast  = inject(ToastService);
-  private auth   = inject(AuthService);
-  private empSvc = inject(EmployeeService);
+  private svc      = inject(LeaveService);
+  private dialog   = inject(MatDialog);
+  private toast    = inject(ToastService);
+  private auth     = inject(AuthService);
+  private empSvc   = inject(EmployeeService);
+  private notifSvc = inject(NotificationService);
 
   managerQueue = signal<LeaveRequest[]>([]);
   hrQueue      = signal<LeaveRequest[]>([]);
@@ -35,9 +37,16 @@ export class ApprovalsComponent implements OnInit {
 
   load() {
     this.loading.set(true);
-    this.svc.getPendingForManager().subscribe(d => this.managerQueue.set(d.items));
+    this.svc.getPendingForManager().subscribe(d => {
+      this.managerQueue.set(d.items);
+      this.notifSvc.checkPendingQueue(d.items, 'manager-queue', id => this.empSvc.getName(id));
+    });
     this.svc.getPendingForHr().subscribe({
-      next:  d  => { this.hrQueue.set(d.items); this.loading.set(false); },
+      next: d => {
+        this.hrQueue.set(d.items);
+        this.notifSvc.checkPendingQueue(d.items, 'hr-queue', id => this.empSvc.getName(id));
+        this.loading.set(false);
+      },
       error: () => this.loading.set(false)
     });
   }

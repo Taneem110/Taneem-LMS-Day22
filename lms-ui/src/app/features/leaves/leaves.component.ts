@@ -36,7 +36,7 @@ export class LeavesComponent implements OnInit {
   }
 
   openSubmit() {
-    this.dialog.open(SubmitDialogComponent, { width: '620px', maxHeight: '90vh' })
+    this.dialog.open(SubmitDialogComponent, { width: '640px', maxHeight: '90vh' })
       .afterClosed().subscribe(ok => { if (ok) this.load(); });
   }
 
