@@ -1,4 +1,5 @@
 using LeaveManagement.Leave.Application.Commands;
+using LeaveManagement.Leave.Application.Interfaces;
 using LeaveManagement.Leave.Application.Queries;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Leave.Infrastructure.Persistence;
@@ -17,6 +18,7 @@ public class EfLeaveRepositoryTests : IDisposable
     private readonly EfOutbox _outbox;
 
     private static readonly Guid EmployeeId = Guid.NewGuid();
+    private static readonly Guid ManagerId  = Guid.NewGuid();
     // FakeClock lets us pin "today" to a known Monday, so From/To are always valid weekdays
     private static readonly DateOnly FakeToday = new(2026, 6, 8);   // Monday
     private static readonly DateOnly From      = new(2026, 6, 15);  // next Monday (+7 days notice)
@@ -55,7 +57,7 @@ public class EfLeaveRepositoryTests : IDisposable
 
     private async Task<Guid> SubmitAsync(DateOnly? from = null, DateOnly? to = null, LeaveType type = LeaveType.Annual)
     {
-        var handler = new SubmitLeaveCommandHandler(_repository, _outbox, new FakeClock(FakeToday));
+        var handler = new SubmitLeaveCommandHandler(_repository, _outbox, new FakeClock(FakeToday), new StubEmployeeRepository(ManagerId));
         return await handler.HandleAsync(
             new SubmitLeaveCommand(EmployeeId, type, from ?? From, to ?? To));
     }
@@ -90,7 +92,7 @@ public class EfLeaveRepositoryTests : IDisposable
     [Fact]
     public async Task Submit_throws_when_balance_not_found()
     {
-        var handler = new SubmitLeaveCommandHandler(_repository, _outbox, new FakeClock(FakeToday));
+        var handler = new SubmitLeaveCommandHandler(_repository, _outbox, new FakeClock(FakeToday), new StubEmployeeRepository(ManagerId));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             handler.HandleAsync(new SubmitLeaveCommand(EmployeeId, LeaveType.Annual, From, To)));
@@ -212,4 +214,12 @@ public class EfLeaveRepositoryTests : IDisposable
         _leaveDb.Dispose();
         _sharedDb.Dispose();
     }
+}
+
+file class StubEmployeeRepository(Guid managerId) : IEmployeeRepository
+{
+    public Task<Employee?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
+        Task.FromResult<Employee?>(new Employee { Id = id, ManagerId = managerId });
+    public Task<List<Employee>> ListAllAsync(CancellationToken ct = default) =>
+        Task.FromResult(new List<Employee>());
 }

@@ -1,0 +1,112 @@
+<div class="login-shell">
+
+  <!-- Left branding panel -->
+  <div class="left-panel">
+    <div class="left-content">
+      <div class="logo-box"><mat-icon>event_available</mat-icon></div>
+      <h1>ThinkSchool<br>Leave Portal</h1>
+      <p class="tagline">Manage your team's leave requests with clarity and confidence.</p>
+      <div class="features">
+        <div class="feat"><mat-icon>check_circle</mat-icon> Multi-level approval workflow</div>
+        <div class="feat"><mat-icon>check_circle</mat-icon> Real-time balance tracking</div>
+        <div class="feat"><mat-icon>check_circle</mat-icon> Instant status notifications</div>
+        <div class="feat"><mat-icon>check_circle</mat-icon> Manager & HR dashboards</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right form panel -->
+  <div class="right-panel">
+    <div class="form-card">
+      <div class="form-header">
+        <h2>Welcome back</h2>
+        <p>Sign in to your account to continue</p>
+      </div>
+
+      <div class="field-group">
+        <label>Email address</label>
+        <mat-form-field appearance="outline">
+          <mat-icon matPrefix style="color:#9ca3af;margin-right:4px">email</mat-icon>
+          <input matInput type="email" [(ngModel)]="email"
+            placeholder="name@thinkschool.pk" (keydown.enter)="login()" autocomplete="email" />
+        </mat-form-field>
+      </div>
+
+      <div class="field-group">
+        <label>Password</label>
+        <mat-form-field appearance="outline">
+          <mat-icon matPrefix style="color:#9ca3af;margin-right:4px">lock</mat-icon>
+          <input matInput [type]="showPwd ? 'text' : 'password'" [(ngModel)]="password"
+            placeholder="••••••••••" (keydown.enter)="login()" autocomplete="current-password" />
+          <button mat-icon-button matSuffix type="button" (click)="showPwd = !showPwd" tabindex="-1">
+            <mat-icon style="color:#9ca3af">{{ showPwd ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+        </mat-form-field>
+      </div>
+
+      @if (error()) {
+        <div class="error-box">
+          <mat-icon>error_outline</mat-icon> {{ error() }}
+        </div>
+      }
+
+      <button class="sign-in-btn" (click)="login()" [disabled]="loading()">
+        @if (loading()) {
+          Signing in…
+        } @else {
+          <mat-icon>login</mat-icon> Sign In
+        }
+      </button>
+
+      <!-- Demo credentials table -->
+      <div class="demo-box">
+        <div class="demo-title">
+          <mat-icon>info</mat-icon> Demo Accounts — click a row to auto-fill
+        </div>
+        <table class="demo-table">
+          <thead>
+            <tr>
+              <th>Email</th>
+              <th>Password</th>
+              <th>Role</th>
+              <th>Reports to</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr (click)="fillDemo('zara.ahmed@thinkschool.pk')" class="demo-row">
+              <td>zara.ahmed&#64;thinkschool.pk</td>
+              <td>ThinkSchool&#64;123</td>
+              <td><span class="role-pill manager">Director</span></td>
+              <td style="color:#9ca3af;font-style:italic">— top of chain</td>
+            </tr>
+            <tr (click)="fillDemo('sara.khan@thinkschool.pk')" class="demo-row">
+              <td>sara.khan&#64;thinkschool.pk</td>
+              <td>ThinkSchool&#64;123</td>
+              <td><span class="role-pill manager">Sr Manager</span></td>
+              <td>Zara Ahmed</td>
+            </tr>
+            <tr (click)="fillDemo('ali.hassan@thinkschool.pk')" class="demo-row">
+              <td>ali.hassan&#64;thinkschool.pk</td>
+              <td>ThinkSchool&#64;123</td>
+              <td><span class="role-pill manager">Manager</span></td>
+              <td>Sara Khan</td>
+            </tr>
+            <tr (click)="fillDemo('ahmed.raza@thinkschool.pk')" class="demo-row">
+              <td>ahmed.raza&#64;thinkschool.pk</td>
+              <td>ThinkSchool&#64;123</td>
+              <td><span class="role-pill employee">Employee</span></td>
+              <td>Sara Khan</td>
+            </tr>
+            <tr (click)="fillDemo('usman.ali@thinkschool.pk')" class="demo-row">
+              <td>usman.ali&#64;thinkschool.pk</td>
+              <td>ThinkSchool&#64;123</td>
+              <td><span class="role-pill hr">HR</span></td>
+              <td>Zara Ahmed</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</div>

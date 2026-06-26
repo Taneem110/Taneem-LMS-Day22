@@ -1,0 +1,37 @@
+.dialog-shell { font-family:'Inter',sans-serif; }
+.dialog-header { display:flex; align-items:flex-start; gap:14px; padding:24px 24px 0; }
+.dialog-header h2 { margin:0 0 2px; font-size:18px; font-weight:700; color:#0f1f3d; }
+.dialog-header p  { margin:0; font-size:13px; color:#6b7a99; }
+
+.dialog-icon {
+  width:44px; height:44px; border-radius:12px; background:#dcfce7;
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  mat-icon { color:#15803d; font-size:22px; }
+}
+
+.is-reject .dialog-icon { background:#fee2e2; mat-icon { color:#b91c1c; } }
+
+.leave-summary { background:#f8fafc; border-radius:10px; padding:14px 16px; margin-bottom:16px; display:flex; flex-direction:column; gap:8px; }
+.summary-item  { display:flex; justify-content:space-between; font-size:13px; }
+.summary-label { color:var(--text-secondary); font-weight:500; }
+.summary-value { color:var(--text-primary); font-weight:600; }
+.field-label   { font-size:12px; font-weight:600; color:#374151; margin-bottom:6px; }
+.full-width    { width:100%; }
+
+.error-box {
+  display:flex; align-items:center; gap:8px; background:#fef2f2; border:1px solid #fecaca;
+  border-radius:8px; padding:10px 14px; font-size:13px; color:#b91c1c;
+  mat-icon { font-size:18px; }
+}
+
+.action-btn {
+  display:flex; align-items:center; gap:6px; background:#2563eb; color:white;
+  border:none; border-radius:8px; padding:0 20px; height:40px; font-size:14px;
+  font-weight:600; cursor:pointer; margin-left:8px; transition:.15s;
+  mat-icon { font-size:18px; }
+  &.reject { background:#dc2626; }
+  &:hover:not(:disabled) { opacity:.9; }
+  &:disabled { opacity:.6; cursor:not-allowed; }
+}
+
+mat-dialog-actions { padding:12px 24px 24px !important; justify-content:flex-end; }

@@ -1,0 +1,76 @@
+<div class="page">
+  <div class="page-header">
+    <div class="page-title">
+      <h2>My Leave Requests</h2>
+      <p>Track and manage all your leave applications</p>
+    </div>
+    <button class="btn-primary" mat-flat-button (click)="openSubmit()">
+      <mat-icon>add</mat-icon> New Request
+    </button>
+  </div>
+
+  @if (loading()) {
+    <app-skeleton type="table" [rows]="6" />
+  } @else {
+    <div class="table-card">
+      <div class="table-header">
+        <h3>All Requests <span class="count-badge">{{ leaves().length }}</span></h3>
+      </div>
+
+      @if (leaves().length === 0) {
+        <div class="empty-state">
+          <mat-icon>event_busy</mat-icon>
+          <p>No leave requests yet. Submit your first one!</p>
+        </div>
+      } @else {
+        <table style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr>
+              <th class="th">Leave Type</th>
+              <th class="th">From</th>
+              <th class="th">To</th>
+              <th class="th">Days</th>
+              <th class="th">Status</th>
+              <th class="th">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of leaves(); track r.id) {
+              <tr class="tr">
+                <td class="td">
+                  <div class="leave-type-cell">
+                    <div class="type-dot" [style.background]="typeColor(r.leaveType)"></div>
+                    <strong>{{ r.leaveType }}</strong>
+                  </div>
+                </td>
+                <td class="td">{{ r.fromDate | date:'dd MMM yyyy' }}</td>
+                <td class="td">{{ r.toDate   | date:'dd MMM yyyy' }}</td>
+                <td class="td"><span class="days-chip">{{ r.totalDays }}d</span></td>
+                <td class="td">
+                  <span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span>
+                  @if (r.rejectionReason) {
+                    <div class="reject-reason" [title]="r.rejectionReason">
+                      <span>{{ r.rejectionReason }}</span>
+                    </div>
+                  }
+                </td>
+                <td class="td">
+                  @if (r.status === 'Submitted' || r.status === 'ManagerApproved') {
+                    <button class="action-btn withdraw" (click)="withdraw(r.id)">
+                      <mat-icon>undo</mat-icon> Withdraw
+                    </button>
+                  }
+                  @if (r.status === 'HrApproved') {
+                    <button class="action-btn cancel" (click)="cancel(r.id)">
+                      <mat-icon>cancel</mat-icon> Cancel
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+  }
+</div>

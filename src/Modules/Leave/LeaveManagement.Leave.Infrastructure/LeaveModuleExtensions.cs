@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using LeaveManagement.Leave.Application.Commands;
 using LeaveManagement.Leave.Application.Interfaces;
 using LeaveManagement.Leave.Application.Queries;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaveManagement.Leave.Infrastructure;
 
+[ExcludeFromCodeCoverage]
 public static class LeaveModuleExtensions
 {
     public static IServiceCollection AddLeaveModule(this IServiceCollection services, IConfiguration configuration)
@@ -23,6 +25,7 @@ public static class LeaveModuleExtensions
         });
 
         services.AddScoped<ILeaveRepository, EfLeaveRepository>();
+        services.AddScoped<IEmployeeRepository, EfEmployeeRepository>();
 
         services.AddScoped<SubmitLeaveCommandHandler>();
         services.AddScoped<ApproveByManagerCommandHandler>();

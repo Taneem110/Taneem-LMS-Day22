@@ -5,7 +5,7 @@ namespace LeaveManagement.Leave.Application.Queries;
 
 public record GetLeaveRequestsQuery(Guid EmployeeId, LeaveStatus? StatusFilter = null);
 
-public record LeaveRequestSummary(Guid Id, Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate, int TotalDays, LeaveStatus Status);
+public record LeaveRequestSummary(Guid Id, Guid EmployeeId, LeaveType LeaveType, DateOnly FromDate, DateOnly ToDate, int TotalDays, LeaveStatus Status, string? RejectionReason = null);
 
 public class GetLeaveRequestsQueryHandler(ILeaveRepository repository)
 {
@@ -20,7 +20,8 @@ public class GetLeaveRequestsQueryHandler(ILeaveRepository repository)
             r.FromDate,
             r.ToDate,
             r.TotalDays,
-            r.Status
+            r.Status,
+            r.RejectionReason
         )).ToList();
     }
 }

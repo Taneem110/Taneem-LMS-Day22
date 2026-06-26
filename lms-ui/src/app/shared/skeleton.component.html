@@ -1,0 +1,41 @@
+@if (type === 'stat-grid') {
+  <div class="sk-stat-grid">
+    @for (i of items(4); track i) {
+      <div class="sk-stat-card">
+        <div class="sk-icon shimmer"></div>
+        <div class="sk-stat-body">
+          <div class="sk-line wide shimmer"></div>
+          <div class="sk-line narrow shimmer"></div>
+        </div>
+      </div>
+    }
+  </div>
+}
+
+@if (type === 'table') {
+  <div class="sk-table">
+    <div class="sk-table-header shimmer"></div>
+    @for (i of items(rows); track i) {
+      <div class="sk-row">
+        @for (j of items(cols); track j) {
+          <div class="sk-cell shimmer"></div>
+        }
+      </div>
+    }
+  </div>
+}
+
+@if (type === 'cards') {
+  <div class="sk-cards">
+    @for (i of items(rows); track i) {
+      <div class="sk-card">
+        <div class="sk-card-icon shimmer"></div>
+        <div class="sk-card-lines">
+          <div class="sk-line wide shimmer"></div>
+          <div class="sk-line medium shimmer"></div>
+          <div class="sk-bar shimmer"></div>
+        </div>
+      </div>
+    }
+  </div>
+}

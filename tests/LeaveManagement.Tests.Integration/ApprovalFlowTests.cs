@@ -1,4 +1,5 @@
 using LeaveManagement.Leave.Application.Commands;
+using LeaveManagement.Leave.Application.Interfaces;
 using LeaveManagement.Leave.Domain;
 using LeaveManagement.Leave.Infrastructure.Persistence;
 using LeaveManagement.Shared.Infrastructure;
@@ -7,6 +8,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LeaveManagement.Tests.Integration;
+
+// Stub: returns a fixed managerId so submit always has a designated approver
+file class StubEmployeeRepository(Guid managerId) : IEmployeeRepository
+{
+    public Task<Employee?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
+        Task.FromResult<Employee?>(new Employee { Id = id, ManagerId = managerId });
+    public Task<List<Employee>> ListAllAsync(CancellationToken ct = default) =>
+        Task.FromResult(new List<Employee>());
+}
 
 public class ApprovalFlowTests : IDisposable
 {
@@ -56,7 +66,7 @@ public class ApprovalFlowTests : IDisposable
 
     private async Task<Guid> SubmitAsync()
     {
-        var handler = new SubmitLeaveCommandHandler(_repository, _outbox, new FakeClock(FakeToday));
+        var handler = new SubmitLeaveCommandHandler(_repository, _outbox, new FakeClock(FakeToday), new StubEmployeeRepository(ManagerId));
         return await handler.HandleAsync(
             new SubmitLeaveCommand(EmployeeId, LeaveType.Annual, From, To));
     }

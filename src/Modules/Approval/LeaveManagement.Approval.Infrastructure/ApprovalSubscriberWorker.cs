@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace LeaveManagement.Approval.Infrastructure;
 
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public class ApprovalSubscriberWorker(
     ServiceBusClient client,
     IServiceScopeFactory scopeFactory,

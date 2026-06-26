@@ -1,6 +1,7 @@
 using LeaveManagement.Leave.Domain;
 using Microsoft.AspNetCore.Mvc;
 using LeaveManagement.Leave.Application.Commands;
+using LeaveManagement.Leave.Application.Interfaces;
 using LeaveManagement.Leave.Application.Queries;
 using Microsoft.Identity.Web;
 
@@ -21,7 +22,57 @@ public static class LeaveEndpoints
 
             var id = await handler.HandleAsync(new SubmitLeaveCommand(
                 employeeId.Value, req.LeaveType, req.FromDate, req.ToDate));
-            return Results.Ok(id);
+            return Results.Created($"/api/v1/leaves/{id}/detail", id);
+        });
+
+        // Manager/HR: list requests with a given status, paginated (managers scoped to their direct reports)
+        g.MapGet("/pending", async (HttpContext ctx, [FromQuery] string status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo) =>
+        {
+            if (!ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR")) return Results.Forbid();
+            if (!Enum.TryParse<LeaveManagement.Leave.Domain.LeaveStatus>(status, ignoreCase: true, out var s))
+                return Results.BadRequest($"Invalid status '{status}'.");
+
+            var p  = Math.Max(1, page ?? 1);
+            var ps = Math.Clamp(pageSize ?? 20, 1, 100);
+
+            Guid? managerId = null;
+            if (ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR"))
+                managerId = CallerObjectId(ctx);
+
+            var (items, total) = await repo.ListByStatusPagedAsync(s, p, ps, managerId);
+            return Results.Ok(new
+            {
+                items    = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)),
+                total,
+                page     = p,
+                pageSize = ps,
+            });
+        });
+
+        // Manager/HR: all leaves regardless of employee, optional status filter, paginated
+        g.MapGet("/all", async (HttpContext ctx, [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo) =>
+        {
+            if (!ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR")) return Results.Forbid();
+
+            LeaveStatus? parsedStatus = null;
+            if (status is not null)
+            {
+                if (!Enum.TryParse<LeaveStatus>(status, ignoreCase: true, out var s))
+                    return Results.BadRequest($"Invalid status '{status}'.");
+                parsedStatus = s;
+            }
+
+            var p  = Math.Max(1, page ?? 1);
+            var ps = Math.Clamp(pageSize ?? 20, 1, 100);
+
+            var (items, total) = await repo.ListAllPagedAsync(parsedStatus, p, ps);
+            return Results.Ok(new
+            {
+                items    = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)),
+                total,
+                page     = p,
+                pageSize = ps,
+            });
         });
 
         g.MapGet("/{employeeId:guid}", async (Guid employeeId, HttpContext ctx, [FromQuery] string? status, [FromServices] GetLeaveRequestsQueryHandler handler) =>
@@ -87,30 +138,36 @@ public static class LeaveEndpoints
 
         // ── Manager endpoints ─────────────────────────────────────────────────
 
-        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, HttpContext ctx, [FromBody] ApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler, [FromServices] GetLeaveRequestByIdQueryHandler query) =>
+        g.MapPatch("/{id:guid}/manager-approve", async (Guid id, HttpContext ctx, [FromBody] ApproveRequest req, [FromServices] ApproveByManagerCommandHandler handler, [FromServices] ILeaveRepository repo) =>
         {
             var managerId = CallerObjectId(ctx);
             if (managerId is null) return Results.Unauthorized();
 
-            var leave = await query.HandleAsync(new GetLeaveRequestByIdQuery(id));
+            var leave = await repo.GetByIdAsync(id);
             if (leave is null) return Results.NotFound();
             if (leave.EmployeeId == managerId) return Results.Problem(
                 detail: "A manager cannot approve their own leave request.",
+                statusCode: 403, title: "Forbidden");
+            if (leave.DesignatedManagerId != managerId) return Results.Problem(
+                detail: "You are not the designated approver for this request.",
                 statusCode: 403, title: "Forbidden");
 
             await handler.HandleAsync(new ApproveByManagerCommand(id, managerId.Value, req.Comment));
             return Results.NoContent();
         }).RequireAuthorization("ManagerOnly");
 
-        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, HttpContext ctx, [FromBody] RejectRequest req, [FromServices] RejectByManagerCommandHandler handler, [FromServices] GetLeaveRequestByIdQueryHandler query) =>
+        g.MapPatch("/{id:guid}/manager-reject", async (Guid id, HttpContext ctx, [FromBody] RejectRequest req, [FromServices] RejectByManagerCommandHandler handler, [FromServices] ILeaveRepository repo) =>
         {
             var managerId = CallerObjectId(ctx);
             if (managerId is null) return Results.Unauthorized();
 
-            var leave = await query.HandleAsync(new GetLeaveRequestByIdQuery(id));
+            var leave = await repo.GetByIdAsync(id);
             if (leave is null) return Results.NotFound();
             if (leave.EmployeeId == managerId) return Results.Problem(
                 detail: "A manager cannot reject their own leave request.",
+                statusCode: 403, title: "Forbidden");
+            if (leave.DesignatedManagerId != managerId) return Results.Problem(
+                detail: "You are not the designated approver for this request.",
                 statusCode: 403, title: "Forbidden");
 
             await handler.HandleAsync(new RejectByManagerCommand(id, managerId.Value, req.Reason));

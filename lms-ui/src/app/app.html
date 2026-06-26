@@ -1,0 +1,121 @@
+@if (auth.isAuth()) {
+  <div class="shell">
+
+    <!-- Session expiry warning -->
+    @if (showExpiryWarning()) {
+      <div class="expiry-banner">
+        <mat-icon>schedule</mat-icon>
+        Your session expires in {{ minutesLeft() }} minutes.
+        <button (click)="logout()">Sign out now</button>
+      </div>
+    }
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon"><mat-icon>event_available</mat-icon></div>
+        <div class="brand-text">
+          <div class="brand-name">LeaveMS</div>
+          <div class="brand-sub">HR Portal</div>
+        </div>
+      </div>
+
+      <nav class="nav-section">
+        <div class="nav-label">Main Menu</div>
+        <a class="nav-item" routerLink="/dashboard" routerLinkActive="active">
+          <mat-icon>dashboard</mat-icon> Dashboard
+        </a>
+        <a class="nav-item" routerLink="/leaves" routerLinkActive="active">
+          <mat-icon>event_note</mat-icon> My Leaves
+        </a>
+        <a class="nav-item" routerLink="/balances" routerLinkActive="active">
+          <mat-icon>account_balance_wallet</mat-icon> Balances
+        </a>
+        @if (auth.role() === 'Manager' || auth.role() === 'HR') {
+          <div class="nav-label" style="margin-top:12px">Management</div>
+          <a class="nav-item" routerLink="/approvals" routerLinkActive="active">
+            <mat-icon>check_circle</mat-icon>
+            Approvals
+            @if (pendingCount() > 0) {
+              <span class="nav-badge">{{ pendingCount() }}</span>
+            }
+          </a>
+          <a class="nav-item" routerLink="/all-leaves" routerLinkActive="active">
+            <mat-icon>table_view</mat-icon>
+            All Leaves
+          </a>
+        }
+
+        <!-- Notification bell -->
+        <div class="nav-label" style="margin-top:12px">Updates</div>
+        <button class="nav-item notif-btn" (click)="toggleNotifs()">
+          <mat-icon>{{ notifSvc.unreadCount() > 0 ? 'notifications_active' : 'notifications' }}</mat-icon>
+          Notifications
+          @if (notifSvc.unreadCount() > 0) {
+            <span class="nav-badge notif-badge">{{ notifSvc.unreadCount() }}</span>
+          }
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="avatar">{{ initials() }}</div>
+          <div class="user-info">
+            <div class="user-name">{{ auth.name() ?? auth.role() }}</div>
+            <div class="user-role">{{ auth.role() }}</div>
+          </div>
+          <button class="logout-btn" (click)="logout()" title="Sign out">
+            <mat-icon>logout</mat-icon>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Notification panel -->
+    @if (showNotifs()) {
+      <div class="notif-overlay" (click)="closeNotifs()"></div>
+      <div class="notif-panel">
+        <div class="notif-panel-header">
+          <h3>Notifications</h3>
+          <div class="notif-panel-actions">
+            @if (notifSvc.all().length > 0) {
+              <button class="notif-action-btn" (click)="notifSvc.markAllRead()">Mark all read</button>
+              <button class="notif-action-btn danger" (click)="notifSvc.clearAll()">Clear</button>
+            }
+          </div>
+        </div>
+
+        @if (notifSvc.all().length === 0) {
+          <div class="notif-empty">
+            <mat-icon>notifications_none</mat-icon>
+            <p>You're all caught up!</p>
+            <span>Status changes on your leave requests will appear here.</span>
+          </div>
+        } @else {
+          <div class="notif-list">
+            @for (n of notifSvc.all(); track n.id) {
+              <div class="notif-item" [class.unread]="!n.read" (click)="onNotifClick()">
+                <div class="notif-dot" [class.visible]="!n.read"></div>
+                <div class="notif-icon-wrap" [class.approved]="n.icon === 'check_circle' || n.icon === 'thumb_up'"
+                                             [class.rejected]="n.icon === 'cancel'       || n.icon === 'thumb_down'">
+                  <mat-icon>{{ n.icon }}</mat-icon>
+                </div>
+                <div class="notif-body">
+                  <p class="notif-msg">{{ n.message }}</p>
+                  <span class="notif-time">{{ timeAgo(n.createdAt) }}</span>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Content -->
+    <main class="main-content">
+      <router-outlet />
+    </main>
+  </div>
+} @else {
+  <router-outlet />
+}

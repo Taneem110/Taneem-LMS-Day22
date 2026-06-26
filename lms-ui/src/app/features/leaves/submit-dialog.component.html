@@ -1,0 +1,81 @@
+<div class="dialog-shell">
+  <div class="dialog-header">
+    <div class="dialog-icon"><mat-icon>event_note</mat-icon></div>
+    <div>
+      <h2>New Leave Request</h2>
+      <p>Fill in the details to submit your request</p>
+    </div>
+  </div>
+
+  <mat-dialog-content>
+
+    <div class="section-label">Leave Type</div>
+    <div class="type-grid">
+      @for (opt of options; track opt.value) {
+        <button class="type-btn" [class.selected]="leaveType() === opt.value"
+          (click)="selectType(opt.value)" [matTooltip]="opt.hint ?? ''">
+          <mat-icon [style.color]="opt.color">{{ opt.icon }}</mat-icon>
+          <span>{{ opt.label }}</span>
+          @if (opt.hint) {
+            <span class="type-hint">{{ opt.hint }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="date-row">
+      <div class="date-col">
+        <div class="section-label">Start Date</div>
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-icon matPrefix style="color:#9ca3af;margin-right:4px">today</mat-icon>
+          <input matInput [matDatepicker]="dp1" [(ngModel)]="fromDate"
+            [min]="minFromDate()" [matDatepickerFilter]="workdayFilter"
+            placeholder="Select date" />
+          <mat-datepicker-toggle matIconSuffix [for]="dp1" />
+          <mat-datepicker #dp1 />
+        </mat-form-field>
+      </div>
+      <div class="arrow-div"><mat-icon>arrow_forward</mat-icon></div>
+      <div class="date-col">
+        <div class="section-label">End Date</div>
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-icon matPrefix style="color:#9ca3af;margin-right:4px">event</mat-icon>
+          <input matInput [matDatepicker]="dp2" [(ngModel)]="toDate"
+            [min]="fromDate ?? minFromDate()" [matDatepickerFilter]="workdayFilter"
+            placeholder="Select date" />
+          <mat-datepicker-toggle matIconSuffix [for]="dp2" />
+          <mat-datepicker #dp2 />
+        </mat-form-field>
+      </div>
+    </div>
+
+    @if (selectedOption()?.notice) {
+      <div class="notice-banner">
+        <mat-icon>info</mat-icon>
+        <span><strong>{{ selectedOption()!.label }} leave</strong> requires at least 3 days advance notice.
+          Earliest start: <strong>{{ formatDate(minFromDate()) }}</strong></span>
+      </div>
+    }
+
+    @if (fromDate && toDate) {
+      <div class="duration-banner">
+        <mat-icon>schedule</mat-icon>
+        <span>Estimated <strong>{{ calcDays() }} day(s)</strong></span>
+      </div>
+    }
+
+    @if (error()) {
+      <div class="error-box">
+        <mat-icon>error_outline</mat-icon> {{ error() }}
+      </div>
+    }
+
+  </mat-dialog-content>
+
+  <mat-dialog-actions>
+    <button mat-button mat-dialog-close style="color:var(--text-secondary)">Cancel</button>
+    <button class="submit-btn" (click)="submit()" [disabled]="loading()">
+      @if (loading()) { Submitting… } @else { <mat-icon>send</mat-icon> Submit Request }
+    </button>
+  </mat-dialog-actions>
+</div>

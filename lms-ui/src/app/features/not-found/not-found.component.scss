@@ -1,0 +1,26 @@
+.nf-shell {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 100vh; background: var(--content-bg, #f4f6fb);
+  font-family: 'Inter', sans-serif;
+}
+
+.nf-card {
+  text-align: center; max-width: 400px; padding: 48px 32px;
+  background: white; border-radius: 20px;
+  border: 1px solid #e5e9f2;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+}
+
+.nf-code {
+  font-size: 96px; font-weight: 800; color: #e5e9f2;
+  line-height: 1; letter-spacing: -4px; margin-bottom: 16px;
+}
+
+h1 { font-size: 22px; font-weight: 700; color: #0f1f3d; margin: 0 0 10px; }
+p  { font-size: 14px; color: #6b7a99; margin: 0 0 28px; line-height: 1.6; }
+
+.btn-home {
+  background: #2563eb !important; color: white !important;
+  border-radius: 10px !important; font-weight: 600 !important;
+  display: inline-flex; align-items: center; gap: 6px;
+}

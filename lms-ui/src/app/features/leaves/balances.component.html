@@ -1,0 +1,42 @@
+<div class="page">
+  <div class="page-header">
+    <div class="page-title">
+      <h2>Leave Balances</h2>
+      <p>Your available leave days for this year</p>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <app-skeleton type="cards" [rows]="6" />
+  } @else if (balances().length === 0) {
+    <div class="card" style="padding:48px">
+      <div class="empty-state">
+        <mat-icon>account_balance_wallet</mat-icon>
+        <p>No balances found. Ask HR to seed your account.</p>
+      </div>
+    </div>
+  } @else {
+    <div class="balance-grid">
+      @for (b of balances(); track b.leaveType) {
+        <div class="balance-card">
+          <div class="bc-header">
+            <div class="bc-icon" [style.background]="meta(b.leaveType).bg">
+              <mat-icon [style.color]="meta(b.leaveType).color">{{ meta(b.leaveType).icon }}</mat-icon>
+            </div>
+            <div class="bc-type">{{ b.leaveType }}</div>
+          </div>
+
+          <div class="bc-value">{{ b.availableDays }}</div>
+          <div class="bc-label">days remaining</div>
+
+          <div class="bc-progress">
+            <div class="bc-bar">
+              <div class="bc-fill" [style.width]="pct(b) + '%'" [style.background]="meta(b.leaveType).color"></div>
+            </div>
+            <span class="bc-used">{{ used(b) }} used of {{ meta(b.leaveType).total }}</span>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

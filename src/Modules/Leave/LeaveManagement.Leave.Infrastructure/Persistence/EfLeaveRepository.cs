@@ -33,10 +33,47 @@ public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
             (r.Status == LeaveStatus.Submitted || r.Status == LeaveStatus.ManagerApproved || r.Status == LeaveStatus.HrApproved),
             ct);
 
+    public async Task<List<LeaveRequest>> ListByStatusAsync(LeaveStatus status, CancellationToken ct = default)
+        => await db.LeaveRequests.Where(r => r.Status == status).ToListAsync(ct);
+
+    public async Task<List<LeaveRequest>> ListAllAsync(LeaveStatus? status = null, CancellationToken ct = default)
+        => await db.LeaveRequests
+            .Where(r => status == null || r.Status == status)
+            .OrderByDescending(r => r.FromDate)
+            .ToListAsync(ct);
+
     public async  Task SaveChangesAsync(CancellationToken ct = default)
         => await db.SaveChangesAsync(ct);
 
     public async Task<List<LeaveBalance>> ListBalancesAsync(Guid employeeId, CancellationToken ct = default)
-    => await db.LeaveBalances.Where(b => b.EmployeeId == employeeId).ToListAsync(ct);
+        => await db.LeaveBalances.Where(b => b.EmployeeId == employeeId).ToListAsync(ct);
+
+    public async Task<(List<LeaveRequest> Items, int Total)> ListByStatusPagedAsync(
+        LeaveStatus status, int page, int pageSize, Guid? managerId = null, CancellationToken ct = default)
+    {
+        var query = db.LeaveRequests.Where(r => r.Status == status);
+        if (managerId.HasValue)
+            query = query.Where(r => r.DesignatedManagerId == managerId.Value);
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(r => r.FromDate)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+        return (items, total);
+    }
+
+    public async Task<(List<LeaveRequest> Items, int Total)> ListAllPagedAsync(
+        LeaveStatus? status, int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = db.LeaveRequests.Where(r => status == null || r.Status == status);
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(r => r.FromDate)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+        return (items, total);
+    }
 
 }
