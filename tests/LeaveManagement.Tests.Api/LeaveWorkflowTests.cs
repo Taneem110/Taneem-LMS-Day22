@@ -148,6 +148,11 @@ public class LeaveWorkflowTests(ApiWebApplicationFactory factory)
         var token  = await LoginAsync("sara.khan@thinkschool.pk");
         var client = ClientFor(token);
 
+        // Warm up JIT and middleware pipeline before measuring — without this the first
+        // request compiles all the LINQ/EF code paths and blows the p99 budget.
+        for (var w = 0; w < 5; w++)
+            await client.GetAsync("/api/v1/leaves/pending?status=Submitted");
+
         const int n = 100;
         var timings = new long[n];
         for (var i = 0; i < n; i++)
