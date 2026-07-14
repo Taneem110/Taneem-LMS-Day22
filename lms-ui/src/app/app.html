@@ -50,8 +50,8 @@
           <a class="nav-item" routerLink="/approvals" routerLinkActive="active" (click)="closeSidebar()">
             <mat-icon>check_circle</mat-icon>
             Approvals
-            @if (pendingCount() > 0) {
-              <span class="nav-badge">{{ pendingCount() }}</span>
+            @if (notifSvc.pendingCount() > 0) {
+              <span class="nav-badge">{{ notifSvc.pendingCount() }}</span>
             }
           </a>
           <a class="nav-item" routerLink="/all-leaves" routerLinkActive="active" (click)="closeSidebar()">

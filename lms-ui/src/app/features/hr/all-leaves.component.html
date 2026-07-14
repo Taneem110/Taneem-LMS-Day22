@@ -2,9 +2,9 @@
   <div class="page-header">
     <div class="page-title">
       <h2>All Leave Requests</h2>
-      <p>Organisation-wide view — {{ filtered().length }} record{{ filtered().length !== 1 ? 's' : '' }}</p>
+      <p>Organisation-wide view — {{ total() }} record{{ total() !== 1 ? 's' : '' }}</p>
     </div>
-    <button class="btn-outline" (click)="load()">
+    <button class="btn-outline" (click)="load(1)">
       <mat-icon>refresh</mat-icon> Refresh
     </button>
   </div>
@@ -13,7 +13,7 @@
   <div class="filter-bar">
     <div class="filter-group">
       <label>Status</label>
-      <select [(ngModel)]="statusFilter" (ngModelChange)="load()">
+      <select [(ngModel)]="statusFilter" (ngModelChange)="onStatusChange()">
         @for (s of statuses; track s) {
           <option [value]="s">{{ s === 'All' ? 'All Statuses' : statusLabel(s) }}</option>
         }
@@ -23,14 +23,14 @@
       <label>Search employee</label>
       <div class="search-wrap">
         <mat-icon>search</mat-icon>
-        <input type="text" [(ngModel)]="searchQuery" placeholder="Name or email…" />
+        <input type="text" [ngModel]="searchQuery()" (ngModelChange)="onSearchChange($event)" placeholder="Search by name…" />
       </div>
     </div>
   </div>
 
   @if (loading()) {
     <app-skeleton type="table" [rows]="8" />
-  } @else if (filtered().length === 0) {
+  } @else if (leaves().length === 0) {
     <div class="card">
       <div class="empty-state">
         <mat-icon>event_busy</mat-icon>
@@ -53,7 +53,7 @@
             </tr>
           </thead>
           <tbody>
-            @for (r of filtered(); track r.id) {
+            @for (r of leaves(); track r.id) {
               <tr class="tr">
                 <td class="td">
                   <div class="emp-cell">
@@ -73,7 +73,11 @@
                 <td class="td"><span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span></td>
                 <td class="td">
                   @if (r.rejectionReason) {
-                    <span class="reason-text" [title]="r.rejectionReason">{{ r.rejectionReason }}</span>
+                    <span [class]="expandedReason() === r.id ? 'reason-expanded' : 'reason-text'"
+                          (click)="toggleReason(r.id)"
+                          [title]="expandedReason() === r.id ? 'Click to collapse' : r.rejectionReason">
+                      {{ r.rejectionReason }}
+                    </span>
                   } @else {
                     <span class="no-reason">—</span>
                   }
@@ -83,6 +87,19 @@
           </tbody>
         </table>
       </div>
+
+      <!-- Pagination -->
+      @if (totalPages > 1) {
+        <div class="pagination">
+          <button class="page-btn" [disabled]="page() === 1" (click)="load(page() - 1)">
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          <span class="page-info">Page {{ page() }} of {{ totalPages }}</span>
+          <button class="page-btn" [disabled]="page() === totalPages" (click)="load(page() + 1)">
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+        </div>
+      }
     </div>
   }
 </div>

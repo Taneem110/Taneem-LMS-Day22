@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 
-export interface Employee { id: string; name: string; role: string; }
+export interface Employee { id: string; name: string; role: string; gender?: string; }
 
 @Injectable({ providedIn: 'root' })
 export class EmployeeService {

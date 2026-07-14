@@ -11,6 +11,7 @@ import { MatNativeDateModule } from '@angular/material/core';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { LeaveService } from '../../core/leave.service';
 import { ToastService } from '../../core/toast.service';
+import { AuthService } from '../../core/auth.service';
 
 const LEAVE_OPTIONS = [
   { value: 'Annual',    label: 'Annual',    icon: 'beach_access',    color: '#2563eb', notice: true,  maxDays: null, hint: '3 days notice required' },
@@ -34,15 +35,23 @@ export class SubmitDialogComponent {
   private svc   = inject(LeaveService);
   private toast = inject(ToastService);
   private ref   = inject(MatDialogRef<SubmitDialogComponent>);
+  private auth  = inject(AuthService);
 
-  options   = LEAVE_OPTIONS;
+  options   = computed(() => {
+    const gender = this.auth.gender();
+    return LEAVE_OPTIONS.filter(o => {
+      if (o.value === 'Maternity' && gender !== 'Female') return false;
+      if (o.value === 'Paternity' && gender !== 'Male')   return false;
+      return true;
+    });
+  });
   leaveType = signal('Annual');
   fromDate: Date | null = null;
   toDate:   Date | null = null;
   loading   = signal(false);
   error     = signal('');
 
-  selectedOption = computed(() => this.options.find(o => o.value === this.leaveType()));
+  selectedOption = computed(() => this.options().find(o => o.value === this.leaveType()));
 
   selectType(value: string) {
     this.leaveType.set(value);

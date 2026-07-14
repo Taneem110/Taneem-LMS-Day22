@@ -11,6 +11,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
         var (status, title) = exception switch
         {
             InvalidOperationException                                      => (StatusCodes.Status400BadRequest,          "Bad Request"),
+            ArgumentException                                              => (StatusCodes.Status400BadRequest,          "Bad Request"),
             KeyNotFoundException                                           => (StatusCodes.Status404NotFound,            "Not Found"),
             JsonException                                                  => (StatusCodes.Status400BadRequest,          "Invalid Request Body"),
             FormatException                                                => (StatusCodes.Status400BadRequest,          "Invalid Format"),

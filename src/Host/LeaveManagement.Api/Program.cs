@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using Azure.Identity;
 using Microsoft.Extensions.Caching.Memory;
 using LeaveManagement.Api;
 using System.Security.Claims;
@@ -15,7 +16,6 @@ using LeaveManagement.Leave.Infrastructure;
 using LeaveManagement.Notifications.Infrastructure;
 using LeaveManagement.Shared.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Identity.Web;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -26,6 +26,12 @@ const string DevIssuer   = "lms-dev";
 const string DevAudience = "lms-dev";
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Key Vault — loads secrets as configuration entries in production/staging.
+// Skipped locally when KeyVault:Uri is empty so dev secrets still use dotnet user-secrets.
+var keyVaultUri = builder.Configuration["KeyVault:Uri"];
+if (!string.IsNullOrEmpty(keyVaultUri))
+    builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
 
 var enableDevAuth = builder.Configuration["ENABLE_DEV_AUTH"] == "true";
 var devSecret = enableDevAuth
@@ -142,7 +148,9 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<LeaveCacheInvalidator>();
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<LeaveManagement.Api.Health.SqlHealthCheck>("sql-server",    tags: ["db"])
+    .AddCheck<LeaveManagement.Api.Health.ServiceBusHealthCheck>("service-bus", tags: ["messaging"]);
 
 var app = builder.Build();
 
@@ -151,76 +159,23 @@ var app = builder.Build();
     using var scope = app.Services.CreateScope();
     var sp = scope.ServiceProvider;
 
-    // EnsureCreated: creates schema from the EF model if the DB doesn't exist yet; no-op if it already does.
-    // MigrateAsync would fail here because the DB was bootstrapped by EnsureCreated and has no
-    // __EFMigrationsHistory table, so all migrations would attempt to run against an existing schema.
-    var leaveDb = sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>();
-    await leaveDb.Database.EnsureCreatedAsync();
-    await sp.GetRequiredService<SharedDbContext>().Database.EnsureCreatedAsync();
-    await sp.GetRequiredService<LeaveManagement.Approval.Infrastructure.Persistence.ApprovalDbContext>().Database.EnsureCreatedAsync();
-    await sp.GetRequiredService<LeaveManagement.Notifications.Infrastructure.Persistence.NotificationsDbContext>().Database.EnsureCreatedAsync();
+    var leaveDb  = sp.GetRequiredService<LeaveManagement.Leave.Infrastructure.Persistence.LeaveDbContext>();
+    var isSqlite = leaveDb.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true;
 
-    // Patch: employees table and DesignatedManagerId were added after the DB was first bootstrapped.
-    // EnsureCreated never updates an existing schema, so we apply these idempotently on SQL Server.
-    var isSqlServer = !(app.Configuration.GetConnectionString("Default")?.StartsWith("Data Source=") == true);
-    if (isSqlServer)
+    if (isSqlite)
     {
-        await leaveDb.Database.ExecuteSqlRawAsync("""
-            IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'employees')
-            BEGIN
-                CREATE TABLE employees (
-                    Id           uniqueidentifier NOT NULL,
-                    Email        nvarchar(200)    NOT NULL,
-                    PasswordHash nvarchar(max)    NOT NULL,
-                    Name         nvarchar(200)    NOT NULL,
-                    Role         nvarchar(20)     NOT NULL,
-                    Department   nvarchar(100)    NOT NULL,
-                    ManagerId    uniqueidentifier NULL,
-                    CONSTRAINT PK_employees PRIMARY KEY (Id)
-                );
-                CREATE UNIQUE INDEX IX_employees_Email    ON employees (Email);
-                CREATE        INDEX IX_employees_ManagerId ON employees (ManagerId);
-                ALTER TABLE employees ADD CONSTRAINT FK_employees_employees_ManagerId
-                    FOREIGN KEY (ManagerId) REFERENCES employees (Id) ON DELETE NO ACTION;
-            END
-        """);
-
-        await leaveDb.Database.ExecuteSqlRawAsync("""
-            IF NOT EXISTS (
-                SELECT 1 FROM sys.columns
-                WHERE object_id = OBJECT_ID('LeaveRequests') AND name = 'RejectionReason'
-            )
-            BEGIN
-                ALTER TABLE LeaveRequests ADD RejectionReason nvarchar(max) NULL;
-            END
-        """);
-
-        await leaveDb.Database.ExecuteSqlRawAsync("""
-            IF NOT EXISTS (
-                SELECT 1 FROM sys.columns
-                WHERE object_id = OBJECT_ID('LeaveRequests') AND name = 'DesignatedManagerId'
-            )
-            BEGIN
-                ALTER TABLE LeaveRequests ADD DesignatedManagerId uniqueidentifier NULL;
-                CREATE INDEX IX_LeaveRequests_DesignatedManagerId ON LeaveRequests (DesignatedManagerId);
-            END
-        """);
+        // Tests wire SQLite — EnsureCreated is correct here (no migration history needed)
+        await leaveDb.Database.EnsureCreatedAsync();
+        await sp.GetRequiredService<SharedDbContext>().Database.EnsureCreatedAsync();
+        await sp.GetRequiredService<LeaveManagement.Approval.Infrastructure.Persistence.ApprovalDbContext>().Database.EnsureCreatedAsync();
+        await sp.GetRequiredService<LeaveManagement.Notifications.Infrastructure.Persistence.NotificationsDbContext>().Database.EnsureCreatedAsync();
     }
-
-    // Patch: infra_outbox may be missing from SQLite DBs created before it was added to SharedDbContext.
-    if (!isSqlServer)
+    else
     {
-        var sharedDb = sp.GetRequiredService<SharedDbContext>();
-        await sharedDb.Database.ExecuteSqlRawAsync("""
-            CREATE TABLE IF NOT EXISTS "infra_outbox" (
-                "Id"           TEXT NOT NULL CONSTRAINT "PK_infra_outbox" PRIMARY KEY,
-                "EventType"    TEXT NOT NULL,
-                "Payload"      TEXT NOT NULL,
-                "TraceContext" TEXT NULL,
-                "CreatedAt"    TEXT NOT NULL,
-                "ProcessedAt"  TEXT NULL
-            );
-        """);
+        await leaveDb.Database.MigrateAsync();
+        await sp.GetRequiredService<SharedDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<LeaveManagement.Approval.Infrastructure.Persistence.ApprovalDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<LeaveManagement.Notifications.Infrastructure.Persistence.NotificationsDbContext>().Database.MigrateAsync();
     }
 
     // Seed demo users and leave balances — only when dev auth is enabled, idempotent
@@ -228,26 +183,36 @@ var app = builder.Build();
     {
         var db = leaveDb;
 
-        // Org hierarchy (Director → Sr Manager → Engineers / HR)
+        // Org hierarchy (Director → Sr Managers → Engineers / HR)
+        // samiId is the real Entra ID OID — lets Sami sign in via Microsoft and have full manager capabilities
         var zaraId  = Guid.Parse("a0000000-0000-0000-0000-000000000004");
         var saraId  = Guid.Parse("a0000000-0000-0000-0000-000000000001");
         var aliId   = Guid.Parse("a0000000-0000-0000-0000-000000000003");
         var ahmedId = Guid.Parse("3fa85f64-5717-4562-b3fc-2c963f66afa6");
         var usmanId = Guid.Parse("a0000000-0000-0000-0000-000000000002");
+        var samiId  = Guid.Parse("e62f14f1-89bf-4b1c-b9da-b112de547b90"); // Entra ID OID
+        var ayaId   = Guid.Parse("b0000000-0000-0000-0000-000000000007");
 
         var seedEmployees = new[]
         {
-            new Employee { Id = zaraId,  Email = "zara.ahmed@thinkschool.pk",  PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Zara Ahmed",  Role = "Manager",  Department = "Executive",    ManagerId = null    },
-            new Employee { Id = saraId,  Email = "sara.khan@thinkschool.pk",   PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Sara Khan",   Role = "Manager",  Department = "Engineering",  ManagerId = zaraId  },
-            new Employee { Id = aliId,   Email = "ali.hassan@thinkschool.pk",  PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Ali Hassan",  Role = "Manager",  Department = "Engineering",  ManagerId = saraId  },
-            new Employee { Id = ahmedId, Email = "ahmed.raza@thinkschool.pk",  PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Ahmed Raza",  Role = "Employee", Department = "Engineering",  ManagerId = saraId  },
-            new Employee { Id = usmanId, Email = "usman.ali@thinkschool.pk",   PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Usman Ali",   Role = "HR",       Department = "HR",           ManagerId = zaraId  },
+            new Employee { Id = zaraId,  Email = "zara.ahmed@thinkschool.com",       PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Zara Ahmed",         Role = "Manager",  Department = "Executive",    ManagerId = null,   Gender = "Female" },
+            new Employee { Id = saraId,  Email = "sara.khan@thinkschool.com",        PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Sara Khan",          Role = "Manager",  Department = "Engineering",  ManagerId = zaraId, Gender = "Female" },
+            new Employee { Id = samiId,  Email = "samiahmmed.khatib@colostate.edu",  PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Sami Ahmmed Khatib", Role = "Manager",  Department = "Engineering",  ManagerId = saraId, Gender = "Male"   },
+            new Employee { Id = aliId,   Email = "ali.hassan@thinkschool.com",       PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Ali Hassan",         Role = "Manager",  Department = "Engineering",  ManagerId = saraId, Gender = "Male"   },
+            new Employee { Id = ahmedId, Email = "ahmed.raza@thinkschool.com",       PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Ahmed Raza",         Role = "Employee", Department = "Engineering",  ManagerId = samiId, Gender = "Male"   },
+            new Employee { Id = ayaId,   Email = "aya.malik@thinkschool.com",        PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Aya Malik",          Role = "Employee", Department = "Engineering",  ManagerId = aliId,  Gender = "Female" },
+            new Employee { Id = usmanId, Email = "usman.ali@thinkschool.com",        PasswordHash = PasswordHasher.Hash("ThinkSchool@123"), Name = "Usman Ali",          Role = "HR",       Department = "HR",           ManagerId = zaraId, Gender = "Male"   },
         };
 
         var existingIds = db.Employees.Select(e => e.Id).ToHashSet();
         foreach (var emp in seedEmployees)
+        {
             if (!existingIds.Contains(emp.Id))
                 db.Employees.Add(emp);
+            else
+                db.Database.ExecuteSqlRaw(
+                    "UPDATE employees SET Gender = {0} WHERE Id = {1}", emp.Gender, emp.Id);
+        }
 
         var allIds = seedEmployees.Select(e => e.Id).ToArray();
         var leaveTypes = new[]
@@ -302,13 +267,32 @@ app.MapGet("/api/v1/employees", async (LeaveManagement.Leave.Infrastructure.Pers
     if (!cache.TryGetValue("employees", out object? cached))
     {
         var employees = await db.Employees.OrderBy(e => e.Name).ToListAsync();
-        cached = employees.Select(e => new { id = e.Id.ToString(), e.Name, e.Role, e.ManagerId }).ToList();
+        cached = employees.Select(e => new { id = e.Id.ToString(), e.Name, e.Role, e.ManagerId, e.Gender }).ToList();
         cache.Set("employees", cached, TimeSpan.FromMinutes(5));
     }
     return Results.Ok(cached);
 }).RequireAuthorization("AnyAppUser");
 
-app.MapHealthChecks("/health").AllowAnonymous();
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    ResponseWriter = async (ctx, report) =>
+    {
+        ctx.Response.ContentType = "application/json";
+        await ctx.Response.WriteAsJsonAsync(new
+        {
+            status     = report.Status.ToString(),
+            durationMs = report.TotalDuration.TotalMilliseconds,
+            checks     = report.Entries.Select(e => new
+            {
+                name        = e.Key,
+                status      = e.Value.Status.ToString(),
+                description = e.Value.Description,
+                durationMs  = e.Value.Duration.TotalMilliseconds,
+                error       = e.Value.Exception?.Message
+            })
+        }, ctx.RequestAborted);
+    }
+}).AllowAnonymous();
 
 if (enableDevAuth)
     app.MapAuthEndpoints(DevIssuer, DevAudience, devSecret);

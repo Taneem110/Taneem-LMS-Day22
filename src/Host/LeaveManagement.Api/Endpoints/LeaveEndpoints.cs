@@ -24,6 +24,12 @@ public static class LeaveEndpoints
             var employeeId = CallerObjectId(ctx);
             if (employeeId is null) return Results.Unauthorized();
 
+            // Endpoint-level guard — cheap structural checks before touching the domain
+            if (req.FromDate == default || req.ToDate == default)
+                return Results.Problem(detail: "Both start and end dates are required.", statusCode: 400, title: "Invalid Request");
+            if (req.ToDate < req.FromDate)
+                return Results.Problem(detail: "End date must be on or after start date.", statusCode: 400, title: "Invalid Request");
+
             var id = await handler.HandleAsync(new SubmitLeaveCommand(
                 employeeId.Value, req.LeaveType, req.FromDate, req.ToDate));
             invalidator.Invalidate();
@@ -56,8 +62,8 @@ public static class LeaveEndpoints
             return Results.Ok(cached);
         });
 
-        // Manager/HR: all leaves regardless of employee, optional status filter, paginated
-        g.MapGet("/all", async (HttpContext ctx, [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo, [FromServices] IMemoryCache cache) =>
+        // Manager/HR: all leaves regardless of employee, optional status + name filters, paginated
+        g.MapGet("/all", async (HttpContext ctx, [FromQuery] string? status, [FromQuery] string? employeeName, [FromQuery] int? page, [FromQuery] int? pageSize, [FromServices] ILeaveRepository repo, [FromServices] IMemoryCache cache) =>
         {
             if (!ctx.User.IsInRole("Manager") && !ctx.User.IsInRole("HR")) return Results.Forbid();
 
@@ -69,13 +75,14 @@ public static class LeaveEndpoints
                 parsedStatus = s;
             }
 
-            var p  = Math.Max(1, page ?? 1);
-            var ps = Math.Clamp(pageSize ?? 20, 1, 100);
+            var p    = Math.Max(1, page ?? 1);
+            var ps   = Math.Clamp(pageSize ?? 20, 1, 100);
+            var name = string.IsNullOrWhiteSpace(employeeName) ? null : employeeName.Trim();
 
-            var key = $"all:{parsedStatus}:{p}:{ps}";
+            var key = $"all:{parsedStatus}:{name}:{p}:{ps}";
             if (!cache.TryGetValue(key, out object? cached))
             {
-                var (items, total) = await repo.ListAllPagedAsync(parsedStatus, p, ps);
+                var (items, total) = await repo.ListAllPagedAsync(parsedStatus, p, ps, name);
                 cached = new { items = items.Select(r => new LeaveRequestSummary(r.Id, r.EmployeeId, r.LeaveType, r.FromDate, r.ToDate, r.TotalDays, r.Status, r.RejectionReason)), total, page = p, pageSize = ps };
                 cache.Set(key, cached, new MemoryCacheEntryOptions()
                     .SetAbsoluteExpiration(TimeSpan.FromSeconds(30))

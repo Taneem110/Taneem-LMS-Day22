@@ -9,4 +9,5 @@ public class Employee
     public string  Role         { get; init; } = "Employee";
     public string  Department   { get; init; } = "";
     public Guid?   ManagerId    { get; init; }   // null = top of hierarchy
+    public string  Gender       { get; init; } = "Other"; // Male | Female | Other
 }

@@ -29,6 +29,12 @@ public class SubmitLeaveCommandHandler(
         var employee          = await employees.GetByIdAsync(command.EmployeeId, ct);
         var designatedManager = employee?.ManagerId;
 
+        if (command.LeaveType == LeaveType.Maternity && employee?.Gender != "Female")
+            throw new InvalidOperationException("Maternity leave is only available for female employees.");
+
+        if (command.LeaveType == LeaveType.Paternity && employee?.Gender != "Male")
+            throw new InvalidOperationException("Paternity leave is only available for male employees.");
+
         var today        = clock.Today();
         var leaveRequest = LeaveRequest.Submit(
             command.EmployeeId,

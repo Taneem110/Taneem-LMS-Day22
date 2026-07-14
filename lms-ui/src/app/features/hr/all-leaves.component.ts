@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, inject, computed } from '@angular/core';
+import { Component, OnInit, signal, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,6 +8,7 @@ import { EmployeeService } from '../../core/employee.service';
 import { SkeletonComponent } from '../../shared/skeleton.component';
 
 const STATUSES = ['All', 'Submitted', 'ManagerApproved', 'HrApproved', 'ManagerRejected', 'HrRejected', 'Withdrawn', 'Cancelled'];
+const PAGE_SIZE = 20;
 
 @Component({
   selector: 'app-all-leaves',
@@ -20,27 +21,40 @@ export class AllLeavesComponent implements OnInit {
   private svc = inject(LeaveService);
   empSvc      = inject(EmployeeService);
 
-  leaves      = signal<LeaveRequest[]>([]);
-  loading     = signal(true);
+  leaves       = signal<LeaveRequest[]>([]);
+  loading      = signal(true);
+  total        = signal(0);
+  page         = signal(1);
   statusFilter = 'All';
-  searchQuery  = '';
+  searchQuery  = signal('');
   statuses     = STATUSES;
 
-  filtered = computed(() => {
-    const q = this.searchQuery.toLowerCase();
-    return this.leaves().filter(r => {
-      const nameMatch = !q || this.empSvc.getName(r.employeeId).toLowerCase().includes(q);
-      return nameMatch;
-    });
-  });
+  get totalPages() { return Math.max(1, Math.ceil(this.total() / PAGE_SIZE)); }
 
-  ngOnInit() { this.load(); }
+  expandedReason = signal<string | null>(null);
+  toggleReason(id: string) { this.expandedReason.update(v => v === id ? null : id); }
 
-  load() {
+  private searchDebounce?: ReturnType<typeof setTimeout>;
+
+  // Status filter change always resets to page 1
+  onStatusChange() { this.load(1); }
+
+  // Search: debounce 300 ms, reset to page 1
+  onSearchChange(q: string) {
+    this.searchQuery.set(q);
+    clearTimeout(this.searchDebounce);
+    this.searchDebounce = setTimeout(() => this.load(1), 300);
+  }
+
+  ngOnInit() { this.load(1); }
+
+  load(p = this.page()) {
+    this.page.set(p);
     this.loading.set(true);
     const status = this.statusFilter === 'All' ? undefined : this.statusFilter;
-    this.svc.getAllLeaves(status).subscribe({
-      next:  d  => { this.leaves.set(d.items); this.loading.set(false); },
+    const name   = this.searchQuery().trim() || undefined;
+    this.svc.getAllLeaves(status, name, p, PAGE_SIZE).subscribe({
+      next:  d  => { this.leaves.set(d.items); this.total.set(d.total); this.loading.set(false); },
       error: () => this.loading.set(false)
     });
   }

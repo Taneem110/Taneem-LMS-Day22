@@ -12,6 +12,18 @@ namespace LeaveManagement.Approval.Infrastructure.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
+                name: "approval_processed_messages",
+                columns: table => new
+                {
+                    MessageId = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                    ProcessedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_approval_processed_messages", x => x.MessageId);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "approval_steps",
                 columns: table => new
                 {
@@ -32,6 +44,9 @@ namespace LeaveManagement.Approval.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropTable(
+                name: "approval_processed_messages");
+
             migrationBuilder.DropTable(
                 name: "approval_steps");
         }

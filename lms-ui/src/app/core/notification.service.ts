@@ -13,9 +13,13 @@ export interface AppNotification {
 export class NotificationService {
   private auth = inject(AuthService);
   private _items = signal<AppNotification[]>([]);
+  private _pendingCount = signal(0);
 
-  readonly all         = this._items.asReadonly();
-  readonly unreadCount = computed(() => this._items().filter(n => !n.read).length);
+  readonly all          = this._items.asReadonly();
+  readonly unreadCount  = computed(() => this._items().filter(n => !n.read).length);
+  readonly pendingCount = this._pendingCount.asReadonly();
+
+  setPendingCount(n: number) { this._pendingCount.set(n); }
 
   // Keys are scoped per user so different users on the same browser don't share state
   private get notifsKey()   { return `lms_notifs_${this.auth.userId() ?? 'anon'}`; }

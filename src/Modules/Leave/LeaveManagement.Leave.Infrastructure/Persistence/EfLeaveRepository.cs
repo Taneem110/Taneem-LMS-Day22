@@ -17,6 +17,7 @@ public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
     public async Task<List<LeaveRequest>> ListByEmployeeAsync(Guid employeeId, LeaveStatus? status = null, CancellationToken ct = default)
         => await db.LeaveRequests
             .Where(r => r.EmployeeId == employeeId && (status == null || r.Status == status))
+            .OrderByDescending(r => r.FromDate)
             .ToListAsync(ct);
 
     public async Task<bool> HasOverlappingLeaveAsync(Guid employeeId, DateOnly fromDate, DateOnly toDate, CancellationToken ct = default)
@@ -64,9 +65,19 @@ public class EfLeaveRepository(LeaveDbContext db) : ILeaveRepository
     }
 
     public async Task<(List<LeaveRequest> Items, int Total)> ListAllPagedAsync(
-        LeaveStatus? status, int page, int pageSize, CancellationToken ct = default)
+        LeaveStatus? status, int page, int pageSize, string? employeeName = null, CancellationToken ct = default)
     {
         var query = db.LeaveRequests.Where(r => status == null || r.Status == status);
+
+        if (!string.IsNullOrWhiteSpace(employeeName))
+        {
+            // Subquery: WHERE EmployeeId IN (SELECT Id FROM employees WHERE Name LIKE '%q%')
+            var matchingIds = db.Employees
+                .Where(e => e.Name.Contains(employeeName))
+                .Select(e => e.Id);
+            query = query.Where(r => matchingIds.Contains(r.EmployeeId));
+        }
+
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(r => r.FromDate)

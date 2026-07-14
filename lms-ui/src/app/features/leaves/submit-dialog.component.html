@@ -11,7 +11,7 @@
 
     <div class="section-label">Leave Type</div>
     <div class="type-grid">
-      @for (opt of options; track opt.value) {
+      @for (opt of options(); track opt.value) {
         <button class="type-btn" [class.selected]="leaveType() === opt.value"
           (click)="selectType(opt.value)" [matTooltip]="opt.hint ?? ''">
           <mat-icon [style.color]="opt.color">{{ opt.icon }}</mat-icon>

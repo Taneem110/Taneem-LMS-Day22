@@ -38,6 +38,7 @@ public static class AuthEndpoints
                 new Claim("name",          employee.Name),
                 new Claim("role",          employee.Role),
                 new Claim(ClaimTypes.Role, employee.Role),
+                new Claim("gender",        employee.Gender),
             };
             var key   = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

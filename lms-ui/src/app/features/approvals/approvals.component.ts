@@ -40,11 +40,17 @@ export class ApprovalsComponent implements OnInit {
     this.svc.getPendingForManager().subscribe(d => {
       this.managerQueue.set(d.items);
       this.notifSvc.checkPendingQueue(d.items, 'manager-queue', id => this.empSvc.getName(id));
+      if (this.auth.role() === 'Manager') {
+        this.notifSvc.setPendingCount(d.total);
+      }
     });
     this.svc.getPendingForHr().subscribe({
       next: d => {
         this.hrQueue.set(d.items);
-        this.notifSvc.checkPendingQueue(d.items, 'hr-queue', id => this.empSvc.getName(id));
+        if (this.auth.role() === 'HR') {
+          this.notifSvc.checkPendingQueue(d.items, 'hr-queue', id => this.empSvc.getName(id));
+          this.notifSvc.setPendingCount(d.total);
+        }
         this.loading.set(false);
       },
       error: () => this.loading.set(false)

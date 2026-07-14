@@ -24,7 +24,9 @@ public static class SharedModuleExtensions
         });
 
         var serviceBusConnection = configuration.GetConnectionString("ServiceBus");
-        var serviceBusNamespace = configuration["ServiceBus:Namespace"];
+        var serviceBusNamespace   = configuration["ServiceBus:Namespace"];
+        var hasBus = !string.IsNullOrEmpty(serviceBusConnection) || !string.IsNullOrEmpty(serviceBusNamespace);
+
         if (!string.IsNullOrEmpty(serviceBusConnection))
             services.AddSingleton(new ServiceBusClient(serviceBusConnection));
         else if (!string.IsNullOrEmpty(serviceBusNamespace))
@@ -33,6 +35,9 @@ public static class SharedModuleExtensions
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IOutbox, EfOutbox>();
         services.AddHostedService<OutboxRelay>();
+
+        if (hasBus)
+            services.AddHostedService<DeadLetterWorker>();
 
         return services;
     }

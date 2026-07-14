@@ -21,7 +21,6 @@ export class App {
   private empSvc = inject(EmployeeService);
   router   = inject(Router);
 
-  pendingCount = signal(0);
   showNotifs   = signal(false);
   sidebarOpen  = signal(false);
 
@@ -50,7 +49,7 @@ export class App {
           this.loadPendingCount();
         }
       } else {
-        this.pendingCount.set(0);
+        this.notifSvc.setPendingCount(0);
         this.showNotifs.set(false);
       }
     });
@@ -97,10 +96,23 @@ export class App {
   }
 
   loadPendingCount() {
-    this.svc.getPendingForManager().subscribe({
-      next: d => this.pendingCount.set(d.total),
-      error: () => {}
-    });
+    if (this.auth.role() === 'HR') {
+      this.svc.getPendingForHr().subscribe({
+        next: d => {
+          this.notifSvc.setPendingCount(d.total);
+          this.notifSvc.checkPendingQueue(d.items, 'hr-queue', id => this.empSvc.getName(id));
+        },
+        error: () => {}
+      });
+    } else {
+      this.svc.getPendingForManager().subscribe({
+        next: d => {
+          this.notifSvc.setPendingCount(d.total);
+          this.notifSvc.checkPendingQueue(d.items, 'manager-queue', id => this.empSvc.getName(id));
+        },
+        error: () => {}
+      });
+    }
   }
 
   initials() {

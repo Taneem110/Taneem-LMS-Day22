@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace LeaveManagement.Approval.Infrastructure.Migrations
 {
     [DbContext(typeof(ApprovalDbContext))]
-    [Migration("20260619131722_AddProcessedMessages")]
-    partial class AddProcessedMessages
+    [Migration("20260713124724_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

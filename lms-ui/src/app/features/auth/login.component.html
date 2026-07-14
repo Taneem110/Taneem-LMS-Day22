@@ -23,12 +23,25 @@
         <p>Sign in to your account to continue</p>
       </div>
 
+      <!-- Microsoft sign-in -->
+      <button class="ms-btn" (click)="loginWithMicrosoft()" [disabled]="loading()">
+        <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="1" y="1" width="9" height="9" fill="#F25022"/>
+          <rect x="11" y="1" width="9" height="9" fill="#7FBA00"/>
+          <rect x="1" y="11" width="9" height="9" fill="#00A4EF"/>
+          <rect x="11" y="11" width="9" height="9" fill="#FFB900"/>
+        </svg>
+        Sign in with Microsoft
+      </button>
+
+      <div class="divider"><span>or sign in with email</span></div>
+
       <div class="field-group">
         <label>Email address</label>
         <mat-form-field appearance="outline">
           <mat-icon matPrefix style="color:#9ca3af;margin-right:4px">email</mat-icon>
           <input matInput type="email" [(ngModel)]="email"
-            placeholder="name@thinkschool.pk" (keydown.enter)="login()" autocomplete="email" />
+            placeholder="name@thinkschool.com" (keydown.enter)="login()" autocomplete="email" />
         </mat-form-field>
       </div>
 
@@ -60,53 +73,61 @@
 
       <!-- Demo credentials table -->
       <div class="demo-box">
-        <div class="demo-title">
-          <mat-icon>info</mat-icon> Demo Accounts — click a row to auto-fill
+        <div class="demo-header">
+          <div class="demo-title"><mat-icon>people</mat-icon> Demo Accounts</div>
+          <div class="demo-pwd-note">Password: <code>ThinkSchool&#64;123</code></div>
         </div>
         <div class="table-scroll">
           <table class="demo-table">
-              <thead>
-                <tr>
-                  <th>Email</th>
-                  <th>Password</th>
-                  <th>Role</th>
-                  <th>Reports to</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr (click)="fillDemo('zara.ahmed@thinkschool.pk')" class="demo-row">
-                  <td>zara.ahmed&#64;thinkschool.pk</td>
-                  <td>ThinkSchool&#64;123</td>
-                  <td><span class="role-pill manager">Director</span></td>
-                  <td style="color:#9ca3af;font-style:italic">— top of chain</td>
-                </tr>
-                <tr (click)="fillDemo('sara.khan@thinkschool.pk')" class="demo-row">
-                  <td>sara.khan&#64;thinkschool.pk</td>
-                  <td>ThinkSchool&#64;123</td>
-                  <td><span class="role-pill manager">Sr Manager</span></td>
-                  <td>Zara Ahmed</td>
-                </tr>
-                <tr (click)="fillDemo('ali.hassan@thinkschool.pk')" class="demo-row">
-                  <td>ali.hassan&#64;thinkschool.pk</td>
-                  <td>ThinkSchool&#64;123</td>
-                  <td><span class="role-pill manager">Manager</span></td>
-                  <td>Sara Khan</td>
-                </tr>
-                <tr (click)="fillDemo('ahmed.raza@thinkschool.pk')" class="demo-row">
-                  <td>ahmed.raza&#64;thinkschool.pk</td>
-                  <td>ThinkSchool&#64;123</td>
-                  <td><span class="role-pill employee">Employee</span></td>
-                  <td>Sara Khan</td>
-                </tr>
-                <tr (click)="fillDemo('usman.ali@thinkschool.pk')" class="demo-row">
-                  <td>usman.ali&#64;thinkschool.pk</td>
-                  <td>ThinkSchool&#64;123</td>
-                  <td><span class="role-pill hr">HR</span></td>
-                  <td>Zara Ahmed</td>
-                </tr>
-              </tbody>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Reports To</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr (click)="fillDemo('zara.ahmed@thinkschool.com')" class="demo-row">
+                <td class="demo-name">Zara Ahmed</td>
+                <td class="demo-email">zara.ahmed&#64;thinkschool.com</td>
+                <td><span class="role-pill manager">Director</span></td>
+                <td class="demo-reports">—</td>
+              </tr>
+              <tr (click)="fillDemo('sara.khan@thinkschool.com')" class="demo-row">
+                <td class="demo-name">Sara Khan</td>
+                <td class="demo-email">sara.khan&#64;thinkschool.com</td>
+                <td><span class="role-pill manager">Sr Manager</span></td>
+                <td class="demo-reports">Zara Ahmed</td>
+              </tr>
+              <tr (click)="fillDemo('ali.hassan@thinkschool.com')" class="demo-row">
+                <td class="demo-name">Ali Hassan</td>
+                <td class="demo-email">ali.hassan&#64;thinkschool.com</td>
+                <td><span class="role-pill manager">Manager</span></td>
+                <td class="demo-reports">Sara Khan</td>
+              </tr>
+              <tr (click)="fillDemo('ahmed.raza@thinkschool.com')" class="demo-row">
+                <td class="demo-name">Ahmed Raza</td>
+                <td class="demo-email">ahmed.raza&#64;thinkschool.com</td>
+                <td><span class="role-pill employee">Employee</span></td>
+                <td class="demo-reports">Sami Khatib</td>
+              </tr>
+              <tr (click)="fillDemo('aya.malik@thinkschool.com')" class="demo-row">
+                <td class="demo-name">Aya Malik</td>
+                <td class="demo-email">aya.malik&#64;thinkschool.com</td>
+                <td><span class="role-pill employee">Employee</span></td>
+                <td class="demo-reports">Ali Hassan</td>
+              </tr>
+              <tr (click)="fillDemo('usman.ali@thinkschool.com')" class="demo-row">
+                <td class="demo-name">Usman Ali</td>
+                <td class="demo-email">usman.ali&#64;thinkschool.com</td>
+                <td><span class="role-pill hr">HR</span></td>
+                <td class="demo-reports">Zara Ahmed</td>
+              </tr>
+            </tbody>
           </table>
         </div>
+        <div class="demo-hint">Click any row to auto-fill · Use Microsoft sign-in for Sami Khatib</div>
       </div>
 
     </div>

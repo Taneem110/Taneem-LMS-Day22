@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { AuthService } from './auth.service';
 import { environment } from '../../environments/environment';
 
@@ -77,8 +77,11 @@ export class LeaveService {
   getPendingForHr() {
     return this.http.get<PagedResult<LeaveRequest>>(`${this.base}/pending?status=ManagerApproved`);
   }
-  getAllLeaves(status?: string) {
-    const url = status ? `${this.base}/all?status=${status}` : `${this.base}/all`;
-    return this.http.get<PagedResult<LeaveRequest>>(url);
+  getAllLeaves(status?: string, employeeName?: string, page = 1, pageSize = 20) {
+    let params = new HttpParams();
+    if (status)       params = params.set('status', status);
+    if (employeeName) params = params.set('employeeName', employeeName);
+    params = params.set('page', page).set('pageSize', pageSize);
+    return this.http.get<PagedResult<LeaveRequest>>(`${this.base}/all`, { params });
   }
 }

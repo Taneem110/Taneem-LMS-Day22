@@ -1,7 +1,7 @@
 @use '@angular/material' as mat;
 
 :root {
-  --sidebar-width: 260px;
+  --sidebar-width: 272px;
   --sidebar-bg: #0f1f3d;
   --sidebar-hover: rgba(255,255,255,0.07);
   --sidebar-active: rgba(99,160,255,0.18);
@@ -53,7 +53,8 @@ body {
   display: flex;
   flex-direction: column;
   color: #e2e8f4;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 
   .brand {
     display: flex;
@@ -328,6 +329,8 @@ body {
 // ── Sidebar notification badge ────────────────────────────────────────────────
 .nav-badge {
   margin-left: auto;
+  margin-right: 12px;
+  flex-shrink: 0;
   background: #ef4444;
   color: white;
   border-radius: 20px;
@@ -353,7 +356,7 @@ body {
   .sidebar {
     position: fixed;
     left: 0;
-    top: 0;
+    top: 56px;
     bottom: 0;
     z-index: 430;
     transform: translateX(-100%);

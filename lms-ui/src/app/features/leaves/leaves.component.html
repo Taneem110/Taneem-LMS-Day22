@@ -50,7 +50,9 @@
                   <td class="td">
                     <span [class]="badgeClass(r.status)">{{ statusLabel(r.status) }}</span>
                     @if (r.rejectionReason) {
-                      <div class="reject-reason" [title]="r.rejectionReason">
+                      <div [class]="expandedReason() === r.id ? 'reject-reason-expanded' : 'reject-reason'"
+                           (click)="toggleReason(r.id)"
+                           [title]="expandedReason() === r.id ? 'Click to collapse' : r.rejectionReason">
                         <span>{{ r.rejectionReason }}</span>
                       </div>
                     }

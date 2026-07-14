@@ -24,6 +24,8 @@ export class LeavesComponent implements OnInit {
 
   leaves  = signal<LeaveRequest[]>([]);
   loading = signal(true);
+  expandedReason = signal<string | null>(null);
+  toggleReason(id: string) { this.expandedReason.update(v => v === id ? null : id); }
 
   ngOnInit() { this.load(); }
 

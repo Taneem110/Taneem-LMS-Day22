@@ -18,6 +18,7 @@ namespace LeaveManagement.Shared.Infrastructure.Migrations
                     Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     EventType = table.Column<string>(type: "nvarchar(max)", nullable: false),
                     Payload = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    TraceContext = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     ProcessedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
@@ -25,6 +26,11 @@ namespace LeaveManagement.Shared.Infrastructure.Migrations
                 {
                     table.PrimaryKey("PK_infra_outbox", x => x.Id);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_infra_outbox_ProcessedAt",
+                table: "infra_outbox",
+                column: "ProcessedAt");
         }
 
         /// <inheritdoc />

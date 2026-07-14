@@ -45,4 +45,18 @@ export class LoginComponent {
       }
     });
   }
+
+  loginWithMicrosoft() {
+    this.error.set('');
+    this.loading.set(true);
+    this.auth.loginWithMicrosoft().subscribe({
+      next:  () => this.router.navigate(['/dashboard']),
+      error: (e) => {
+        this.loading.set(false);
+        const code: string = e?.errorCode ?? e?.message ?? '';
+        if (code.includes('user_cancelled') || code.includes('popup_window_error')) return;
+        this.error.set(code || 'Microsoft sign-in failed.');
+      }
+    });
+  }
 }

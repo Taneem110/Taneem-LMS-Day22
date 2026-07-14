@@ -26,6 +26,12 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
             e.HasIndex(x => x.EmployeeId);
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.DesignatedManagerId);
+            e.HasIndex(x => new { x.EmployeeId, x.Status })
+             .HasDatabaseName("IX_LeaveRequests_EmployeeId_Status_Covering")
+             .IncludeProperties(x => new { x.FromDate, x.ToDate, x.LeaveType, x.DesignatedManagerId });
+            e.HasIndex(x => new { x.DesignatedManagerId, x.Status })
+             .HasDatabaseName("IX_LeaveRequests_ManagerId_Status_Covering")
+             .IncludeProperties(x => new { x.EmployeeId, x.FromDate, x.ToDate, x.LeaveType });
         });
 
         modelBuilder.Entity<LeaveBalance>(e =>
@@ -47,6 +53,7 @@ public class LeaveDbContext(DbContextOptions<LeaveDbContext> options) : DbContex
             e.Property(x => x.Department).HasMaxLength(100);
             e.Property(x => x.PasswordHash).IsRequired();
             e.Property(x => x.ManagerId).IsRequired(false);
+            e.Property(x => x.Gender).HasMaxLength(10).IsRequired().HasDefaultValue("Other");
             // Self-referencing FK — no cascade delete to avoid cycles
             e.HasOne<Employee>()
              .WithMany()
